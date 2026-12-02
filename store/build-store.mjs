@@ -1019,6 +1019,7 @@ function renderPage(config, { licenses } = {}) {
     <p>Prefer email? Write to <a href="mailto:maestro.armoniaconnect@gmail.com">maestro.armoniaconnect@gmail.com</a> and we will sort you out.</p>
   </div>
 </noscript>
+<script defer src="/store/views.js"></script>
 <script defer src="/store/photo-cutout.js"></script>
 <script type="module" src="/store/live.js"></script>
 <script type="module" src="/store/frontend.js"></script>

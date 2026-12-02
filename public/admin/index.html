@@ -422,6 +422,11 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
           </div>
         </div>
         <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:20px;">Every paid order from the store, newest first. Click an order to see exactly what to pack and where to send it.</p>
+        <div style="border:1px solid var(--border-gold); padding:16px; margin-bottom:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="font-size:1rem;">Store page views</h3><button type="button" id="refreshStoreViewsBtn" style="background:transparent;border:1px solid var(--border-gold);color:var(--gold-light);padding:7px 12px;cursor:pointer;">Refresh views</button></div>
+          <div id="storeViews" role="status" style="margin-top:10px;color:var(--cream);">Loading views…</div>
+          <p style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">Approximate page loads, not unique visitors. Refreshes count; blocked analytics and some bots may not. Days use UTC. Counting starts when enabled.</p>
+        </div>
         <div id="supplierPanel" style="border:1px solid var(--border-gold); padding:14px 16px; margin-bottom:18px; font-size:0.8rem; color:var(--text-muted); line-height:1.9;"></div>
         <div id="deliveryMonitor" role="status" style="border:1px solid var(--border-gold); padding:14px 16px; margin-bottom:8px; font-size:0.85rem; white-space:pre-line;">Checking delivery queue…</div>
         <button type="button" id="deliverySweepBtn" style="background:transparent; border:1px solid var(--border-gold); color:var(--gold-light); padding:8px 16px; margin-bottom:18px; cursor:pointer;">Process eligible delivery jobs</button>
@@ -854,11 +859,22 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         if (tab.dataset.panel === 'auditions') { loadAuditions(); }
         if (tab.dataset.panel === 'messages') { renderInbox(); }
         if (tab.dataset.panel === 'updates') { loadCourseUpdates(); }
-        if (tab.dataset.panel === 'orders') { loadStoreOrders(); }
+        if (tab.dataset.panel === 'orders') { loadStoreOrders(); loadStoreViews(); }
         if (tab.dataset.panel === 'products') { loadStoreProducts(); }
         if (tab.dataset.panel === 'transcription') { window.transcriptionAdmin.open(adminFetch); }
       });
     });
+
+    async function loadStoreViews() {
+      const box = document.getElementById('storeViews');
+      box.textContent = 'Loading views…';
+      try {
+        const data = await adminFetch('/api/admin/store-views');
+        const since = data.firstViewAt ? ` · Counting since ${new Date(data.firstViewAt).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' })} UTC` : ' · No views recorded yet';
+        box.textContent = `Total: ${data.total.toLocaleString()}  |  Today: ${data.today.toLocaleString()}  |  Last 7 days: ${data.last7Days.toLocaleString()}${since}`;
+      } catch (err) { box.textContent = 'Could not load view statistics. Please retry.'; }
+    }
+    document.getElementById('refreshStoreViewsBtn').addEventListener('click', loadStoreViews);
 
     // ── Products & Prices ──
     // The editor writes straight to /api/admin/store-products. Every input is

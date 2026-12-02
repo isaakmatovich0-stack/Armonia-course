@@ -1867,7 +1867,6 @@ const LIVE_CSS = `
 }
 `;
 
-
 /* Built by store/build-store.mjs: every product photo that exists on disk.
    The photo resolver consults this so a missing colour shows an honest
    placeholder instead of another colour's product. */
