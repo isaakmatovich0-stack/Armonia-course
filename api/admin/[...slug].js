@@ -12,6 +12,7 @@
 // clicked from email — everything else requires a valid admin token.
 
 import { requireAdmin } from '../../lib/requireAdmin.js';
+import { readStoreViews } from '../../lib/store/views.js';
 import { TRANSCRIPTION_KEY, validateTranscriptionConfig } from '../../lib/transcription-config.js';
 import { SALES_BUCKET, salesConfigured, isPieceId, newAssetPath, readPublicCatalog } from '../../lib/transcription-sales.js';
 import { supabase } from '../../lib/supabase.js';
@@ -123,6 +124,13 @@ export default async function handler(req, res) {
   // ══════════════ Everything below requires a valid admin token ══════════════
   const admin = requireAdmin(req);
   if (admin.error) return res.status(admin.status).json({ error: admin.error });
+
+  if (route === 'store-views') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try { return res.status(200).json(await readStoreViews(supabase)); }
+    catch (err) { console.error('[store views]', err.message); return res.status(503).json({ error: 'Store view statistics are temporarily unavailable.' }); }
+  }
 
   if (route === 'transcription-sales') {
     if (req.method === 'GET') {

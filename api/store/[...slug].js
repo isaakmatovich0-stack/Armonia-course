@@ -29,6 +29,8 @@
 //   • order lookups are keyed by the Stripe session id, which is unguessable.
 
 import Stripe from 'stripe';
+import { supabase } from '../../lib/supabase.js';
+import { recordStoreView } from '../../lib/store/views.js';
 import {
   publicCatalog,
   publicShipping,
@@ -162,6 +164,12 @@ export default async function handler(req, res) {
     // Vercel's body parser is disabled for the signed Stripe webhook, so read
     // the other POST bodies ourselves. Local development already supplies bytes.
     if (method === 'POST' && route !== 'webhook' && req.body == null) req.body = await rawBody(req);
+    if (route === 'view') {
+      if (method !== 'POST') return clientError(res, 405, 'Method not allowed.');
+      const outcome = await recordStoreView({ req, db: supabase });
+      if (outcome.rejected) return clientError(res, 403, 'Not allowed.');
+      return res.status(200).json({ ok: true });
+    }
     /* ── catalog ─────────────────────────────────────────────────────── */
     if (route === 'catalog') {
       if (method !== 'GET') return clientError(res, 405, 'Method not allowed.');

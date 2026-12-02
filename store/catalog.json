@@ -440,7 +440,7 @@
       }
     },
     "#story > div.story-copy:nth-of-type(2) > button.story-cta": {
-      "actionHref": "Armoniaconnect.com",
+      "actionHref": "/",
       "textNodes": {
         "0": "Join the connection!"
       }
