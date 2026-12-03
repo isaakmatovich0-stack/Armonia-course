@@ -6,7 +6,7 @@ The suite is at `/transcription/`. Use the **Transcription Suite** tab in Armon√
 
 ## Compositions
 
-Expand a listing in the admin editor to edit it, or add new entries. Give each a unique, stable `id`, `title`, `artist`, `instrument`, `description`, and `cover` URL. Set `sample` to `false` only for real pieces. `featuredId` should match the ID of the piece to feature. Filter categories are generated from the instruments entered in the catalog. Put cover images you have permission to use in `public/transcription/images/` and reference them as `/transcription/images/filename.jpg`, or use an HTTPS URL.
+Expand a listing in the admin editor to edit it, or add new entries. Give each a unique, stable `id`, `title`, `artist`, `instrument`, `description`, and `cover` URL. Set `sample` to `false` only for real pieces. `featuredId` should match the ID of the piece to feature. Visitors can search by title, artist, instrument, or description. Put cover images you have permission to use in `public/transcription/images/` and reference them as `/transcription/images/filename.jpg`, or use an HTTPS URL.
 
 The product page shows the package list and summary. Use **What is included** in the admin editor to enter one item per line; use **Summary** for the bottom paragraph. Popurri Boleros has the provided default list until edited. The other packages remain blank until supplied. These fields do not affect the checkout price, which is managed separately under **Manage sales & orders**. No complete paid score should be placed in public storage.
 
