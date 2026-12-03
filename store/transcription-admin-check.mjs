@@ -92,3 +92,26 @@ assert.equal(saved.config.media.quotePanel1,'https://example.test/photo.jpg'); a
 assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'));
 dom.window.close();
 process.stdout.write('Transcription admin, validation and stale-write checks passed.\n');
+
+// The manual-delivery completion endpoint is admin-only and cannot mark
+// unpaid or legacy automatic-delivery orders as sent.
+const manualId='e92336e2-66e2-4ba4-a753-3f33f36cb82a';
+let order={id:manualId,asset_path:'manual',state:'review'};
+supabase.from = table => {
+  assert.equal(table,'transcription_sale_orders');
+  let payload, filters=[];
+  const q={update(v){payload=v;return q},eq(k,v){filters.push([k,v]);return q},select(){return q},async maybeSingle(){
+    if (!filters.every(([k,v])=>order[k]===v)) return {data:null,error:null};
+    Object.assign(order,payload);return {data:{id:order.id},error:null};
+  }}; return q;
+};
+async function mark(body, auth=true){const res={status(code){this.code=code;return this},json(data){this.data=data;return this}};await adminHandler({url:'/api/admin/transcription-mark-sent',method:'POST',headers:auth?{authorization:`Bearer ${token}`}:{},body},res);return res;}
+try {
+  assert.equal((await mark({orderId:manualId},false)).code,401);
+  assert.equal((await mark({orderId:'bad'})).code,400);
+  order.state='awaiting_payment';assert.equal((await mark({orderId:manualId})).code,409);
+  order.state='review';order.asset_path='legacy/file.pdf';assert.equal((await mark({orderId:manualId})).code,409);
+  order.asset_path='manual';assert.equal((await mark({orderId:manualId})).code,200);assert.equal(order.state,'sent');
+  assert.equal((await mark({orderId:manualId})).code,409);
+} finally {supabase.from=originalFrom;}
+process.stdout.write('Manual fulfillment authorization and state checks passed (mocked database).\n');

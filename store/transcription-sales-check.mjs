@@ -8,7 +8,7 @@ const products = new Map([['sample-vihuela',{piece_id:'sample-vihuela', price_ce
 const orders = new Map();
 const pdf = Buffer.from('%PDF-1.7\nFake test PDF, not actual music.');
 const db = {
-  storage:{from(bucket){assert.equal(bucket,SALES_BUCKET);return {async download(path){return path === products.get('sample-vihuela').asset_path ? {data:new Blob([pdf]),error:null} : {error:new Error('missing')};}};}},
+  storage:{async getBucket(){return {data:{public:false},error:null}},from(bucket){assert.equal(bucket,SALES_BUCKET);return {async download(path){return path === products.get('sample-vihuela').asset_path ? {data:new Blob([pdf]),error:null} : {error:new Error('missing')};}};}},
   from(table){
     let op='read', payload, filters=[];
     const rows=()=>table==='site_content' ? [{key:'transcription.catalog.v1',value:JSON.stringify(catalog)}] : table==='transcription_sale_products' ? [...products.values()] : [...orders.values()];
@@ -103,3 +103,26 @@ let attempts=0;
 assert.deepEqual(await deliverTranscription({db,session:unavailableSession,send:async()=>{attempts++;}}),{retry:true});
 assert.equal(attempts,0);assert.equal(orders.get(unavailable).state,'awaiting_payment');
 process.stdout.write('Expired checkout, session race and safe pre-send retry passed.\n');
+
+// New manual orders record the verified buyer without reading or sending a PDF.
+products.get('sample-vihuela').asset_path='manual';
+const manual='e7fe31cc-1d47-4088-a48f-76429ad5b3d4';
+await startTranscriptionCheckout({...args,orderId:manual});
+const paidManual={...session,metadata:{...session.metadata,order_id:manual}};
+let manualSends=0;
+assert.deepEqual(await deliverTranscription({db,session:paidManual,send:async()=>{manualSends++;}}),{manual:true});
+assert.equal(orders.get(manual).state,'review');assert.equal(orders.get(manual).customer_email,'buyer@example.test');
+assert.deepEqual(await deliverTranscription({db,session:paidManual,send:async()=>{manualSends++;}}),{manual:true,duplicate:true});
+assert.equal(manualSends,0);
+await assert.rejects(()=>deliverTranscription({db,session:{...paidManual,id:'cs_wrong'},send:async()=>{manualSends++;}}));
+console.log('Manual orders record verified payment once and never send PDFs (mocked).');
+// Exercise the signed webhook for a fresh manual order as well as direct calls.
+const manualWebhook='cae1dd61-5d73-474d-9761-6b5e9d09a2a9';
+await startTranscriptionCheckout({...args,orderId:manualWebhook});
+const manualPayload=JSON.stringify({id:'evt_test_manual',object:'event',type:'checkout.session.completed',data:{object:{...session,metadata:{...session.metadata,order_id:manualWebhook}}}});
+const manualSignature=signedStripe.webhooks.generateTestHeaderString({payload:manualPayload,secret:'whsec_test_transcription'});
+const manualResponse={status(code){this.code=code;return this},json(data){this.data=data;return this},send(data){this.data=data;return this},end(){return this}};
+await webhook({method:'POST',body:Buffer.from(manualPayload),headers:{'stripe-signature':manualSignature}},manualResponse);
+assert.equal(manualResponse.code,200);assert.equal(manualResponse.data.manual,true);
+assert.equal(orders.get(manualWebhook).state,'review');assert.equal(orders.get(manualWebhook).customer_email,'buyer@example.test');assert.equal(providerCalls,1,'manual webhook must not contact email provider');
+console.log('Signed manual-payment webhook passed (mocked services).');

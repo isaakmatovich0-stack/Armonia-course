@@ -59,8 +59,6 @@ export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed.'});
     res.setHeader('Cache-Control','no-store');
     if (!salesConfigured()) return res.status(200).json({products:[]});
-    const bucket = await supabase.storage.getBucket(SALES_BUCKET);
-    if (bucket.error || !bucket.data || bucket.data.public) return res.status(503).json({error:'Sales are unavailable.'});
     const {data,error} = await supabase.from('transcription_sale_products').select('piece_id,price_cents').eq('enabled',true);
     if (error) return res.status(503).json({error:'Sales are unavailable.'});
     return res.status(200).json({products:data || []});
@@ -78,8 +76,6 @@ export default async function handler(req, res) {
       const rate = await supabase.rpc('transcription_checkout_rate_limit',{p_client_hash:key});
       if (rate.error || typeof rate.data !== 'boolean') return res.status(503).json({error:'Online sales are temporarily unavailable.'});
       if (!rate.data) return res.status(429).json({error:'Too many checkout attempts. Please wait and try again.'});
-      const bucket = await supabase.storage.getBucket(SALES_BUCKET);
-      if (bucket.error || !bucket.data || bucket.data.public) return res.status(503).json({error:'Online sales are not available yet.'});
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
       const result = await startTranscriptionCheckout({db:supabase,stripe,pieceId:req.body?.pieceId,orderId:req.body?.orderId,siteUrl:'https://www.armoniaconnect.com'});
       return res.status(200).json(result);

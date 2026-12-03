@@ -14,7 +14,7 @@
 import { requireAdmin } from '../../lib/requireAdmin.js';
 import { readStoreViews } from '../../lib/store/views.js';
 import { TRANSCRIPTION_KEY, validateTranscriptionConfig } from '../../lib/transcription-config.js';
-import { SALES_BUCKET, salesConfigured, isPieceId, newAssetPath, readPublicCatalog } from '../../lib/transcription-sales.js';
+import { SALES_BUCKET, MANUAL_DELIVERY, salesConfigured, isPieceId, isOrderId, newAssetPath, readPublicCatalog } from '../../lib/transcription-sales.js';
 import { supabase } from '../../lib/supabase.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { sendAdminVerificationEmail, sendGeneratedCodeEmail, sendGeneratedCodeBatchEmail } from '../../lib/email.js';
@@ -135,7 +135,7 @@ export default async function handler(req, res) {
   if (route === 'transcription-sales') {
     if (req.method === 'GET') {
       const products = await supabase.from('transcription_sale_products').select('*').order('updated_at',{ascending:false});
-      const fields = 'id,piece_title,customer_email,state,last_error,created_at,updated_at,resend_id,stripe_session_id';
+      const fields = 'id,piece_title,price_cents,asset_path,customer_email,state,last_error,created_at,updated_at,resend_id,stripe_session_id';
       const orders = await supabase.from('transcription_sale_orders').select(fields).order('created_at',{ascending:false}).limit(50);
       const attention = await supabase.from('transcription_sale_orders').select(fields).in('state',['sending','review']).order('updated_at',{ascending:true}).limit(100);
       const pending = await supabase.from('transcription_sale_orders').select(fields).eq('state','awaiting_payment').order('created_at',{ascending:true}).limit(100);
@@ -143,23 +143,27 @@ export default async function handler(req, res) {
       return res.status(200).json({products:products.data || [],orders:orders.data || [],attention:attention.data || [],pending:pending.data || [],checkoutEnabled:salesConfigured(),reconciliationEnabled:process.env.TRANSCRIPTION_RECONCILE_ENABLED === 'true'});
     }
     if (req.method === 'PUT') {
-      const {pieceId,priceCents,assetPath,enabled} = req.body || {};
-      if (!isPieceId(pieceId) || !Number.isInteger(priceCents) || priceCents < 50 || priceCents > 1000000 || typeof enabled !== 'boolean' || typeof assetPath !== 'string' || !new RegExp(`^${pieceId}/[0-9a-f-]{36}\\.pdf$`,'i').test(assetPath)) return res.status(400).json({error:'Provide a valid product, price, and uploaded PDF.'});
+      const {pieceId,priceCents,enabled} = req.body || {};
+      if (!isPieceId(pieceId) || !Number.isInteger(priceCents) || priceCents < 50 || priceCents > 1000000 || typeof enabled !== 'boolean') return res.status(400).json({error:'Provide a valid product and price.'});
       try {
         const catalog = await readPublicCatalog(supabase);
         if (!catalog?.pieces.some(p => p.id === pieceId && p.sample === false)) return res.status(400).json({error:'Save this real product in the suite before setting up sales.'});
-        const bucket = await supabase.storage.getBucket(SALES_BUCKET);
-        if (bucket.error || !bucket.data || bucket.data.public) return res.status(503).json({error:'Private sales storage is not ready.'});
-        const file = await supabase.storage.from(SALES_BUCKET).download(assetPath);
-        if (file.error || !file.data) return res.status(400).json({error:'Uploaded PDF not found.'});
-        const data = Buffer.from(await file.data.arrayBuffer());
-        if (data.length > 3*1024*1024 || data.subarray(0,5).toString() !== '%PDF-') return res.status(400).json({error:'The score must be a PDF under 3 MB.'});
+        const assetPath = MANUAL_DELIVERY;
         const saved = await supabase.from('transcription_sale_products').upsert({piece_id:pieceId,price_cents:priceCents,asset_path:assetPath,enabled,updated_at:new Date().toISOString()});
         if (saved.error) throw saved.error;
         return res.status(200).json({ok:true});
       } catch(err) { console.error('[transcription] save sale product failed',err.message); return res.status(500).json({error:'Could not save product sales settings.'}); }
     }
     return res.status(405).json({error:'Method not allowed.'});
+  }
+  if (route === 'transcription-mark-sent') {
+    if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed.'});
+    const id = req.body?.orderId;
+    if (!isOrderId(id)) return res.status(400).json({error:'Invalid order.'});
+    const result = await supabase.from('transcription_sale_orders').update({state:'sent',last_error:'Marked as manually sent by admin.',updated_at:new Date().toISOString()}).eq('id',id).eq('asset_path',MANUAL_DELIVERY).eq('state','review').select('id').maybeSingle();
+    if (result.error) return res.status(503).json({error:'Could not update order.'});
+    if (!result.data) return res.status(409).json({error:'Order is not awaiting manual delivery. Refresh and verify it.'});
+    return res.status(200).json({ok:true});
   }
   if (route === 'transcription-upload-pdf') {
     if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed.'});
