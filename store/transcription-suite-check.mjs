@@ -67,7 +67,7 @@ dom.window.close();
 
 // Exercise real-content configuration without making any network requests.
 const realCatalog = {
-  media: { screeningYoutubeUrl: 'https://youtu.be/abcdefghijk', screeningTitle: 'Performance title', screeningDescription: 'An arrangement in motion.', heroBackgroundVideo: '/transcription/images/example.mp4' },
+  media: { quotePanel1: 'https://example.test/photo.jpg', quotePhotoCreditText: 'PHOTO: ARTIST', quotePhotoCreditUrl: 'https://example.test/credit', screeningYoutubeUrl: 'https://youtu.be/abcdefghijk', screeningTitle: 'Performance title', screeningDescription: 'An arrangement in motion.', heroBackgroundVideo: '/transcription/images/example.mp4' },
   featuredId: 'real-one',
   pieces: [{ id: 'real-one', title: 'Real piece', instrument: 'Ensemble', sample: false, description: 'A real description', level: 'Advanced', key: 'G major', duration: '3 minutes', parts: 'Full ensemble', scorePreviewImage: '/transcription/images/preview.png', youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk', previewUrl: '', checkoutUrl: '' }],
   news: [{ title: 'Group performance', url: 'https://youtube.com/watch?v=abcdefghijk' }, { title: 'Not YouTube', url: 'https://youtube.com.evil.example/watch?v=abcdefghijk' }]
@@ -84,6 +84,13 @@ w.eval(script);
 await new Promise(resolve => setTimeout(resolve, 10));
 const find = selector => w.document.querySelector(selector);
 assert.equal(plays, 1, 'configured background video plays');
+assert.match(find('.quote-collage span:first-child').style.backgroundImage, /example.test\/photo.jpg/);
+assert(find('.quote-collage span:first-child').classList.contains('custom-photo'));
+assert(!find('.quote-collage span:nth-child(2)').classList.contains('custom-photo'), 'unchanged panels retain the original crop');
+assert.equal(find('#quote-original-credit').hidden,false);
+assert.equal(find('#quote-custom-credit').hidden,false);
+assert.equal(find('#quote-custom-credit a').textContent,'PHOTO: ARTIST');
+assert.equal(find('#quote-custom-credit a').href,'https://example.test/credit');
 find('.motion-toggle').click(); assert.equal(pauses, 1); assert.equal(find('.motion-toggle').getAttribute('aria-pressed'), 'true');
 find('.motion-toggle').click(); assert.equal(plays, 2);
 assert.match(find('#collection-availability').textContent, /availability below/i);
@@ -104,6 +111,15 @@ find('.piece-video button').click(); assert(find('.piece-video iframe'));
 assert.match(find('#product-page-content').textContent, /ARRANGEMENT \/ ARRANGER/);
 assert.equal(errors.length, 0, errors.map(e => e.message).join('\n'));
 mediaDom.window.close();
+// Four replacements remove the original credit; absent custom credit is not invented.
+const allPhotoDom = new JSDOM(html, { url:'https://example.test/transcription/', runScripts:'outside-only', virtualConsole:console });
+const photoWindow=allPhotoDom.window; photoWindow.matchMedia=()=>({matches:true});
+photoWindow.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:{...catalog,media:{quotePanel1:'/1.jpg',quotePanel2:'/2.jpg',quotePanel3:'/3.jpg',quotePanel4:'/4.jpg'}}})};
+photoWindow.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(photoWindow.document.querySelectorAll('.quote-collage .custom-photo').length,4);
+assert.equal(photoWindow.document.querySelector('#quote-original-credit').hidden,true);
+assert.equal(photoWindow.document.querySelector('#quote-custom-credit').hidden,true);
+allPhotoDom.window.close();
 process.stdout.write('Transcription media configuration passed.\n');
 
 // A browser may start a fresh attempt only after the server confirms that its

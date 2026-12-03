@@ -49,6 +49,22 @@
     if (screeningImage) document.documentElement.style.setProperty('--screening-image', `url(${JSON.stringify(screeningImage)})`);
     for (const [key, css] of [['heroArtImage','--hero-art-image']]) { const url = safeUrl(media[key]); if (url) document.documentElement.style.setProperty(css, `url(${JSON.stringify(url)})`); }
     for (const [key, selector] of [['newsImage','#news-image']]) { const url = safeUrl(media[key]); if (url) $(selector).src = url; }
+    let originalPhotos = 0, customPhotos = 0;
+    $$('.quote-collage span').forEach((panel, index) => {
+      const url = safeUrl(media[`quotePanel${index + 1}`]);
+      if (url) {
+        panel.style.backgroundImage = `url(${JSON.stringify(url)})`;
+        panel.classList.add('custom-photo');
+        customPhotos++;
+      } else { originalPhotos++; }
+    });
+    $('#quote-original-credit').hidden = originalPhotos === 0;
+    const photoCredit = $('#quote-custom-credit');
+    const creditText = typeof media.quotePhotoCreditText === 'string' ? media.quotePhotoCreditText.trim() : '';
+    const creditUrl = safeUrl(media.quotePhotoCreditUrl, {external:true});
+    if (customPhotos && creditText && creditUrl) {
+      const link = $('a', photoCredit); link.textContent = creditText; link.href = creditUrl; photoCredit.hidden = false;
+    } else { photoCredit.hidden = true; }
     const logo = safeUrl(media.brandLogo); if (logo) $$('.brand img, .record-label img').forEach(img => { img.src = logo; });
     const favicon = safeUrl(media.favicon); if (favicon) $('link[rel=icon]').href = favicon;
     const stage = $('#screening-player'); const id = youtubeId(media.screeningYoutubeUrl);
