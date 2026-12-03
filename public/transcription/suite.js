@@ -108,9 +108,14 @@
       cover.append(el('span', 'card-badge', badge));
       cover.append(el('span', 'card-number', `0${index + 1}`.slice(-2)));
       cover.append(el('span', 'card-title-overlay', piece.title)); cover.append(el('span', 'card-arrow', '↗'));
-      cover.draggable = true;
-      cover.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; const record = $$('#screening-records .record-choice').find(button => button.dataset.id === piece.id)?.querySelector('.record-disc'); if (record && event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(record, record.offsetWidth / 2, record.offsetHeight / 2); document.body.classList.add('dragging-record'); });
-      cover.addEventListener('dragend', () => document.body.classList.remove('dragging-record'));
+      const sleeve = el('div', 'sleeve');
+      const record = el('button', 'sleeve-record'); record.type = 'button'; record.draggable = true; record.dataset.id = piece.id;
+      record.setAttribute('aria-label', `Listen to ${piece.title} in the screening room`); record.setAttribute('aria-pressed', 'false');
+      const label = el('span', 'sleeve-record-label', '✳'); label.setAttribute('aria-hidden', 'true'); record.append(label);
+      record.addEventListener('click', () => { selectRecord(piece); goToPlayer(); });
+      record.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; if (event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(record, record.offsetWidth / 2, record.offsetHeight / 2); document.body.classList.add('dragging-record'); });
+      record.addEventListener('dragend', clearRecordDrag);
+      sleeve.append(record, cover);
       const info = el('div', 'product-info'); const text = el('div', 'product-copy');
       text.append(el('span', 'product-category', 'ARMONIA CONNECT / TRANSCRIPTION'), el('h3', '', piece.title), el('p', '', piece.artist || piece.instrument || 'Transcription'));
       const price = el('span', 'product-price', isSample(piece) ? 'SAMPLE' : (priceFor(piece) || 'PRICE TO BE ANNOUNCED'));
@@ -118,7 +123,9 @@
       const bottom = el('div', 'product-bottom');
       bottom.append(el('span', 'product-availability', isSample(piece) ? 'EXAMPLE' : available ? 'AVAILABLE' : 'COMING SOON'));
       const details = el('a', 'product-details', 'VIEW DETAILS ↗'); details.href = pieceUrl(piece); details.setAttribute('aria-label', `View details for ${piece.title}`); bottom.append(details);
-      card.append(cover, info, bottom); grid.append(card);
+      const listen = el('button', 'product-listen', 'LISTEN TO THIS SCORE ↗'); listen.type = 'button'; listen.dataset.id = piece.id; listen.setAttribute('aria-label', `Listen to ${piece.title} in the screening room`); listen.setAttribute('aria-pressed', 'false');
+      listen.addEventListener('click', () => { selectRecord(piece); goToPlayer(); });
+      card.append(sleeve, info, bottom, listen); grid.append(card);
     });
   }
   const pieceUrl = piece => `/transcription/?piece=${encodeURIComponent(piece.id)}`;
@@ -155,30 +162,23 @@
     const stage = $('#screening-player'); const id = !isSample(piece) && youtubeId(piece.youtubeUrl);
     $('#screening-title').textContent = piece.title;
     $('#screening-description').textContent = piece.artist || 'Transcription Suite';
-    $$('#screening-records button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === piece.id)));
+    $$('.sleeve-record, .product-listen').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === piece.id)));
     if (id) { $('#screening-note').textContent = 'Loading the selected recording from YouTube. Playback depends on the video’s owner and browser settings.'; playYoutube(stage, id, piece.title); }
     else { stage.replaceChildren(); const message = el('div', 'record-empty'); message.append(el('strong', '', piece.title), el('p', '', 'Recording coming soon.')); stage.append(message); $('#screening-note').textContent = 'A recording has not been added for this piece yet.'; }
   }
-  function renderRecords() {
-    const list = $('#screening-records'); list.replaceChildren();
-    state.pieces.forEach(piece => {
-      const button = el('button', 'record-choice'); button.type = 'button'; button.draggable = true; button.dataset.id = piece.id;
-      button.setAttribute('aria-label', `Play ${piece.title} in the screening room`); button.setAttribute('aria-pressed', 'false');
-      const disc = el('span', 'record-disc'); disc.setAttribute('aria-hidden','true'); disc.append(el('span', '', '✳')); button.append(disc, el('span', 'record-name', piece.title));
-      button.addEventListener('click', () => selectRecord(piece));
-      button.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; if (event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(disc, disc.offsetWidth / 2, disc.offsetHeight / 2); document.body.classList.add('dragging-record'); });
-      button.addEventListener('dragend', () => document.body.classList.remove('dragging-record'));
-      // Native drag is unreliable on touch devices; a pointer-controlled disc follows the finger.
-      let ghost, startX, startY, moved = false;
-      button.addEventListener('pointerdown', event => { if (event.pointerType !== 'touch') return; startX = event.clientX; startY = event.clientY; moved = false; });
-      button.addEventListener('pointermove', event => { if (event.pointerType !== 'touch' || startX == null) return; if (Math.hypot(event.clientX-startX, event.clientY-startY) > 8) { moved = true; document.body.classList.add('dragging-record'); if (!ghost) { ghost = disc.cloneNode(true); ghost.classList.add('record-ghost'); document.body.append(ghost); } ghost.style.left = `${event.clientX}px`; ghost.style.top = `${event.clientY}px`; event.preventDefault(); } });
-      const end = event => { document.body.classList.remove('dragging-record'); if (ghost) { ghost.remove(); ghost = null; } if (moved && event.type !== 'pointercancel') { const stage = $('#screening-player').getBoundingClientRect(); if (event.clientX >= stage.left && event.clientX <= stage.right && event.clientY >= stage.top && event.clientY <= stage.bottom) selectRecord(piece); } startX = null; if (moved) { event.preventDefault(); moved = false; } };
-      button.addEventListener('pointerup', end); button.addEventListener('pointercancel', end); list.append(button);
-    });
+  function goToPlayer() { $('#screening-room').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'}); }
+  function clearRecordDrag() { document.body.classList.remove('dragging-record'); $('#record-drop-dock').classList.remove('drop-active'); }
+  function acceptRecordDrop(event, scroll) {
+    event.preventDefault(); clearRecordDrag();
+    const piece = state.pieces.find(p => p.id === event.dataTransfer?.getData('text/plain'));
+    if (piece) { selectRecord(piece); if (scroll) goToPlayer(); }
   }
-  const stage = $('#screening-player');
-  stage.addEventListener('dragover', event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; });
-  stage.addEventListener('drop', event => { event.preventDefault(); document.body.classList.remove('dragging-record'); const piece = state.pieces.find(p => p.id === event.dataTransfer?.getData('text/plain')); if (piece) selectRecord(piece); });
+  const stage = $('#screening-player'), dock = $('#record-drop-dock');
+  [stage, dock].forEach(target => {
+    target.addEventListener('dragover', event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; if (target === dock) dock.classList.add('drop-active'); });
+    target.addEventListener('dragleave', () => { if (target === dock) dock.classList.remove('drop-active'); });
+    target.addEventListener('drop', event => acceptRecordDrop(event, target === dock));
+  });
   function renderSaved() {
     const list = $('#saved-list'); list.replaceChildren(); const selected = state.saved.map(id => state.pieces.find(piece => piece.id === id)).filter(Boolean);
     if (!selected.length) list.append(el('p', 'preview-note', 'No saved pieces yet. Explore the collection and save a piece to see it here.'));
@@ -203,7 +203,7 @@
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
       const availableCount = state.pieces.filter(piece => !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})))).length;
       $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
-      renderProducts(); renderRecords(); renderNews(); updateSavedCount();
+      renderProducts(); renderNews(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');
       if (requestedId !== null) {
         document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id !== 'product-page'; });
