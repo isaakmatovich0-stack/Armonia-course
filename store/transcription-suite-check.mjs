@@ -7,7 +7,11 @@ const script = await readFile('public/transcription/suite.js', 'utf8');
 const liveCatalog = JSON.parse(await readFile('public/transcription/catalog.json', 'utf8'));
 assert.equal(liveCatalog.pieces.length, 5);
 assert.equal(liveCatalog.featuredId, 'popurri-boleros');
-assert(liveCatalog.pieces.every(p => p.sample === false && !p.checkoutUrl && !p.priceLabel));
+assert(liveCatalog.pieces.every(p => p.sample === false && !p.checkoutUrl));
+assert.deepEqual(liveCatalog.pieces.map(p=>[p.id,p.priceLabel]),[
+  ['popurri-boleros','$100'], ['cascabel-ii','$50'], ['la-bruja-de-la-huasteca','$50'], ['no-discutamos','$50'], ['popurri-huapangos','$100']
+]);
+assert(!/THE SPOTLIGHT|A CLOSER LOOK|href="#featured"/i.test(html));
 const catalog = {media:{}, featuredId:'sample-vihuela', news:[], pieces:[
   {id:'sample-vihuela',title:'Your first transcription',instrument:'Vihuela',sample:true},
   {id:'sample-guitarra',title:'Another favorite',instrument:'Guitarra',sample:true},
@@ -74,6 +78,8 @@ const find = selector => w.document.querySelector(selector);
 assert.equal(plays, 1, 'configured background video plays');
 find('.motion-toggle').click(); assert.equal(pauses, 1); assert.equal(find('.motion-toggle').getAttribute('aria-pressed'), 'true');
 find('.motion-toggle').click(); assert.equal(plays, 2);
+assert.match(find('#collection-availability').textContent, /availability below/i);
+assert.equal(find('.product-availability').textContent, 'AVAILABLE');
 assert.equal(find('#screening-title').textContent, 'Performance title');
 assert.equal(find('#screening-player iframe'), null, 'YouTube waits for interaction');
 find('#screening-player button').click();
@@ -110,10 +116,13 @@ const l = liveDom.window; l.matchMedia=()=>({matches:true}); l.HTMLElement.proto
 l.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:liveCatalog})};
 l.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
 assert.equal(l.document.querySelectorAll('.product-card').length,5);
-assert.match(l.document.querySelector('#feature-title').textContent,/Popurri Boleros/);
-assert.match(l.document.querySelector('#feature-label').textContent,/MOST POPULAR/);
-l.document.querySelector('.product-image').click();
+assert.match(l.document.querySelector('.product-card .card-badge').textContent,/MOST POPULAR/);
+assert.deepEqual([...l.document.querySelectorAll('.product-price')].map(n => n.textContent), ['$100','$50','$50','$50','$100']);
+assert([...l.document.querySelectorAll('.product-availability')].every(n => n.textContent === 'COMING SOON'));
+assert.match(l.document.querySelector('#collection-availability').textContent,/cannot be purchased yet/i);
+l.document.querySelector('.product-details').click();
 assert.match(l.document.querySelector('#dialog-content').textContent,/coming soon/i);
+assert.match(l.document.querySelector('#dialog-content').textContent,/\$100/);
 assert(![...l.document.querySelectorAll('#dialog-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
 liveDom.window.close();
 process.stdout.write('Live catalog, featured and unavailable checkout checks passed.\n');
