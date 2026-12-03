@@ -42,3 +42,7 @@ Each score has a shareable URL `/transcription/?piece=<id>` with related listing
 Images uploaded through admin use the existing public `site-images` bucket and are limited to 3 MB per image in this editor. Uploading alone does not publish a change: click Save all changes. Uploaded files remain in storage after replacing/removing them. The editor supports URLs for videos and public preview files; it does not upload video files or protect paid downloads. Concurrent admin saves are checked against the last loaded version, so reload if you receive a conflict. The public catalog is only available when the configured database is reachable.
 
 The hero trumpet and vihuela image is AI-generated illustrative artwork, not a claim about any specific instrument or musician. The José Hernández quote is linked to its source. The five existing price labels are display-only until independently enabled through the sales setup; no PDF or authorized recording has been added by this redesign.
+
+## Quote-band imagery
+
+The quote band uses cropped panels of the official Mariachi Sol de México de José Hernández EPK photograph, credited with a link to the [press kit](https://www.mariachisoldemexico.com/epk). The site owner confirmed permission to use the press-kit photos on the storefront. The quotation remains separately sourced to ABC7.
