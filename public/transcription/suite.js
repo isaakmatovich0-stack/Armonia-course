@@ -47,8 +47,8 @@
     const heroImage = safeUrl(media.heroBackgroundImage), screeningImage = safeUrl(media.screeningBackgroundImage);
     if (heroImage) document.documentElement.style.setProperty('--hero-image', `url(${JSON.stringify(heroImage)})`);
     if (screeningImage) document.documentElement.style.setProperty('--screening-image', `url(${JSON.stringify(screeningImage)})`);
-    for (const [key, css] of [['heroArtImage','--hero-art-image'], ['insideImage','--inside-image']]) { const url = safeUrl(media[key]); if (url) document.documentElement.style.setProperty(css, `url(${JSON.stringify(url)})`); }
-    for (const [key, selector] of [['featuredImage','#feature-image'], ['newsImage','#news-image']]) { const url = safeUrl(media[key]); if (url) $(selector).src = url; }
+    for (const [key, css] of [['heroArtImage','--hero-art-image']]) { const url = safeUrl(media[key]); if (url) document.documentElement.style.setProperty(css, `url(${JSON.stringify(url)})`); }
+    for (const [key, selector] of [['newsImage','#news-image']]) { const url = safeUrl(media[key]); if (url) $(selector).src = url; }
     const logo = safeUrl(media.brandLogo); if (logo) $$('.brand img, .record-label img').forEach(img => { img.src = logo; });
     const favicon = safeUrl(media.favicon); if (favicon) $('link[rel=icon]').href = favicon;
     const stage = $('#screening-player'); const id = youtubeId(media.screeningYoutubeUrl);
@@ -102,13 +102,21 @@
     $('#empty-state').hidden = filtered.length > 0;
     filtered.forEach((piece, index) => {
       const card = el('article', 'product-card');
-      const cover = el('button', `product-image tone-${index % 4}`); cover.type = 'button'; cover.setAttribute('aria-label', `Preview ${piece.title}`); cover.append(image(piece));
-      cover.append(el('span', 'card-badge', isSample(piece) ? 'EXAMPLE' : (piece.instrument || 'TRANSCRIPTION').toUpperCase()));
+      const available = !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})));
+      const cover = el('button', `product-image tone-${index % 4}`); cover.type = 'button'; cover.setAttribute('aria-label', `View details for ${piece.title}`); cover.append(image(piece));
+      const badge = isSample(piece) ? 'EXAMPLE' : piece.id === 'popurri-boleros' ? 'MOST POPULAR' : (piece.instrument || 'TRANSCRIPTION').toUpperCase();
+      cover.append(el('span', 'card-badge', badge));
       cover.append(el('span', 'card-number', `0${index + 1}`.slice(-2)));
       cover.append(el('span', 'card-title-overlay', piece.title)); cover.append(el('span', 'card-arrow', '↗'));
       cover.addEventListener('click', () => openPiece(piece));
-      const info = el('div', 'product-info'); const text = el('div'); text.append(el('h3', '', piece.title), el('p', '', piece.artist || piece.instrument || 'Transcription'));
-      info.append(text, el('span', '', isSample(piece) ? 'SAMPLE' : (priceFor(piece) || 'COMING SOON'))); card.append(cover, info); grid.append(card);
+      const info = el('div', 'product-info'); const text = el('div', 'product-copy');
+      text.append(el('span', 'product-category', 'ARMONIA CONNECT / TRANSCRIPTION'), el('h3', '', piece.title), el('p', '', piece.artist || piece.instrument || 'Transcription'));
+      const price = el('span', 'product-price', isSample(piece) ? 'SAMPLE' : (priceFor(piece) || 'PRICE TO BE ANNOUNCED'));
+      info.append(text, price);
+      const bottom = el('div', 'product-bottom');
+      bottom.append(el('span', 'product-availability', isSample(piece) ? 'EXAMPLE' : available ? 'AVAILABLE' : 'COMING SOON'));
+      const details = el('button', 'product-details', 'VIEW DETAILS ↗'); details.type = 'button'; details.setAttribute('aria-label', `View details for ${piece.title}`); details.addEventListener('click', () => openPiece(piece)); bottom.append(details);
+      card.append(cover, info, bottom); grid.append(card);
     });
   }
   function openPiece(piece) {
@@ -152,17 +160,14 @@
       if (!data) { const fallback = await fetch('/transcription/catalog.json', {cache:'no-cache'}); if (!fallback.ok) throw new Error('Catalog unavailable'); data = await fallback.json(); }
       state.pieces = Array.isArray(data.pieces) ? data.pieces.filter(p => p && typeof p.id === 'string' && typeof p.title === 'string') : [];
       state.news = Array.isArray(data.news) ? data.news : []; state.featuredId = data.featuredId || ''; configureMedia(data.media);
-      const featured = state.pieces.find(piece => piece.id === state.featuredId) || state.pieces[0];
-      $('#feature-title').textContent = featured ? featured.title : 'Your featured composition';
-      $('#feature-label').textContent = featured?.id === 'popurri-boleros' ? 'FEATURED · MOST POPULAR ARRANGEMENT ✳' : 'FEATURED ✳';
-      $('#feature-open').disabled = !featured; $('#feature-open').addEventListener('click', () => { if (featured) openPiece(featured); });
-      $('.demo-note').hidden = Boolean(featured && !isSample(featured));
-      const hasExamples = state.pieces.some(isSample); $('.catalog-note > span:last-child').textContent = hasExamples ? 'EXAMPLE CONTENT — YOUR MUSIC COMING SOON' : 'TRANSCRIPTIONS COMING SOON';
+      const hasExamples = state.pieces.some(isSample); $('.catalog-note > span:last-child').textContent = hasExamples ? 'EXAMPLE CONTENT — YOUR MUSIC COMING SOON' : 'EXPLORE THE ARRANGEMENTS';
       const filters = $('.filters'); const existing = new Set($$('.filter').map(button => button.dataset.filter));
       state.pieces.forEach(piece => { if (piece.instrument && !existing.has(piece.instrument)) { existing.add(piece.instrument); const button = el('button', 'filter', piece.instrument.toUpperCase()); button.type = 'button'; button.dataset.filter = piece.instrument; button.setAttribute('aria-pressed', 'false'); filters.append(button); } });
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
+      const availableCount = state.pieces.filter(piece => !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})))).length;
+      $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
       renderProducts(); renderNews(); updateSavedCount();
-    } catch { $('#product-grid').replaceChildren(el('p', 'preview-note', 'The collection could not be loaded. Please try again later.')); $('#results-count').textContent = 'UNAVAILABLE'; $('#feature-open').disabled = true; }
+    } catch { $('#product-grid').replaceChildren(el('p', 'preview-note', 'The collection could not be loaded. Please try again later.')); $('#results-count').textContent = 'UNAVAILABLE'; }
   }
   $('#search').addEventListener('input', event => { state.search = event.target.value; renderProducts(); });
   $('.filters').addEventListener('click', event => { const button = event.target.closest('.filter'); if (!button) return; state.filter = button.dataset.filter; $$('.filter').forEach(item => { const active = item === button; item.classList.toggle('active', active); item.setAttribute('aria-pressed', String(active)); }); renderProducts(); });
