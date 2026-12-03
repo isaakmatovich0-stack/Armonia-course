@@ -11,9 +11,10 @@ assert(liveCatalog.pieces.every(p => p.sample === false && !p.checkoutUrl));
 assert.deepEqual(liveCatalog.pieces.map(p=>[p.id,p.priceLabel]),[
   ['popurri-boleros','$100'], ['cascabel-ii','$50'], ['la-bruja-de-la-huasteca','$50'], ['no-discutamos','$50'], ['popurri-huapangos','$100']
 ]);
+assert.match(html, /mariachisoldemexico\.com\/epk/, 'press-kit photo is credited');
 assert(!/THE SPOTLIGHT|A CLOSER LOOK|href="#featured"/i.test(html));
-const catalog = {media:{}, featuredId:'sample-vihuela', news:[], pieces:[
-  {id:'sample-vihuela',title:'Your first transcription',instrument:'Vihuela',sample:true},
+const catalog = {media:{defaultCover:'/transcription/images/instruments-editorial.webp'}, featuredId:'sample-vihuela', news:[], pieces:[
+  {id:'sample-vihuela',title:'Your first transcription',instrument:'Vihuela',sample:true,cover:'/transcription/images/suite-editorial.webp'},
   {id:'sample-guitarra',title:'Another favorite',instrument:'Guitarra',sample:true},
   {id:'sample-guitarron',title:'The next piece',instrument:'Guitarrón',sample:true},
   {id:'sample-ensemble',title:'Made to be played',instrument:'Ensemble',sample:true}
@@ -30,6 +31,7 @@ window.eval(script);
 await new Promise(resolve => setTimeout(resolve, 10));
 const $ = selector => window.document.querySelector(selector);
 const $$ = selector => [...window.document.querySelectorAll(selector)];
+assert.equal($$('.quote-collage span').length, 4, 'quote background has four photo panels');
 assert.equal($$('.product-card').length, 4);
 assert.match($('#results-count').textContent, /4 PIECES/);
 $('.filter[data-filter="Vihuela"]').click();
@@ -41,6 +43,15 @@ assert.equal($$('.product-card').length, 4);
 assert.match($('.product-image').href, /[?]piece=sample-vihuela/);
 assert.match($('.product-details').href, /[?]piece=sample-vihuela/);
 assert.equal($$('.sleeve-record').length, 4);
+for (const card of $$('.product-card')) {
+  const cover = card.querySelector('.product-image img');
+  const label = card.querySelector('.sleeve-record-art');
+  assert.equal(label.src, cover.src, 'record label uses the same product or default cover');
+  assert.equal(label.alt, '', 'record art is decorative');
+  cover.dispatchEvent(new window.Event('error')); label.dispatchEvent(new window.Event('error'));
+  assert.equal(label.src, cover.src, 'broken art falls back to the same image');
+}
+
 assert.equal($('#screening-records'), null, 'records appear on product sleeves rather than in a separate list');
 $('.product-listen').click();
 assert.match($('#screening-note').textContent, /not been added/);

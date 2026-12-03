@@ -31,3 +31,12 @@
 .product-details:focus-visible { outline: 3px solid #d6a856; outline-offset: 3px; }
 @media (max-width: 800px) { .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; } .product-info { padding: 18px 15px 12px; gap: 8px; } .product-info .product-price { font-size: 19px; } .product-bottom { margin: 0 15px; } }
 @media (max-width: 480px) { .product-grid { grid-template-columns: 1fr; gap: 18px; } .product-image { aspect-ratio: 1.45 / 1; } .product-info h3 { font-size: 24px; } }
+
+/* Press-kit photo arranged in cropped panels behind the quotation. */
+.quote-band{position:relative;isolation:isolate;overflow:hidden;background:#3b211b;color:#fff4e4}
+.quote-collage{position:absolute;inset:0;z-index:-2;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#391d19}
+.quote-collage span{background-image:url('/transcription/images/sol-de-mexico-epk.jpg');background-repeat:no-repeat;background-size:auto 190%;filter:grayscale(.35) sepia(.16);}
+.quote-collage span:nth-child(1){background-position:15% 72%}.quote-collage span:nth-child(2){background-position:39% 72%}.quote-collage span:nth-child(3){background-position:60% 72%}.quote-collage span:nth-child(4){background-position:84% 72%}
+.quote-band:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(48,20,17,.76),rgba(43,18,16,.86) 42%,rgba(48,20,17,.78))}
+.quote-star{color:#efc58b}.quote-sign{flex:none;color:#fff4e4}.quote-sign a{color:inherit;text-decoration:underline;text-underline-offset:3px}.quote-sign a:hover,.quote-sign a:focus-visible{color:#efc58b}
+@media(max-width:700px){.quote-inner{display:grid;grid-template-columns:auto 1fr;gap:14px 18px}.quote-sign{display:block;grid-column:2;text-align:left;font-size:9px}.quote-collage{grid-template-columns:repeat(3,1fr)}.quote-collage span:nth-child(4){display:none}.quote-collage span{background-size:auto 150%}}

@@ -111,7 +111,8 @@
       const sleeve = el('div', 'sleeve');
       const record = el('button', 'sleeve-record'); record.type = 'button'; record.draggable = true; record.dataset.id = piece.id;
       record.setAttribute('aria-label', `Listen to ${piece.title} in the screening room`); record.setAttribute('aria-pressed', 'false');
-      const label = el('span', 'sleeve-record-label', '✳'); label.setAttribute('aria-hidden', 'true'); record.append(label);
+      const label = el('span', 'sleeve-record-label'); label.setAttribute('aria-hidden', 'true');
+      const labelArt = image(piece, 'sleeve-record-art'); labelArt.alt = ''; label.append(labelArt); record.append(label);
       record.addEventListener('click', () => { selectRecord(piece); goToPlayer(); });
       record.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; if (event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(record, record.offsetWidth / 2, record.offsetHeight / 2); document.body.classList.add('dragging-record'); });
       record.addEventListener('dragend', clearRecordDrag);
