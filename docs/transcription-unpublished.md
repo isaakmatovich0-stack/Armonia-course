@@ -1,14 +1,12 @@
-# Transcription suite: temporarily unpublished
+# Transcription suite release
 
-For the store drop, the suite page is temporarily redirected to the store and its
-links are removed from the home, course, dashboard and store navigation. The
-suite source, catalog, uploads, admin editor, sales records, webhook and
-reconciliation code remain intact. The redirect is not an access-control or
-privacy mechanism: static assets, the starter catalog and public APIs may still
-be accessed directly. Sales remain separately disabled by configuration.
+The temporary store-drop redirect has been removed. The suite is linked from the
+home hub, course, dashboard and store. Its initial five listings are marked
+coming soon; Popurri Boleros is featured. The cover artwork is illustrative.
 
-To release later, remove the three temporary transcription redirects from
-`vercel.json` and the matching local dev redirect, restore the navigation links
-(including the store generator and generated HTML), update the admin notice and
-navigation tests, and deploy. Check product permissions, prices, sales setup and
-end-to-end functionality separately before enabling PDF sales.
+The default catalog lives at `public/transcription/catalog.json`. If an admin
+saves a suite configuration, that saved configuration overrides the file. Save
+the collection in the admin editor before setting up products for PDF sales.
+Online checkout and delivery remain separately disabled until authorized PDF
+scores, prices, rights and the setup and live-test prerequisites in
+`docs/transcription-sales-setup.md` are complete.
