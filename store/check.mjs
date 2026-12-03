@@ -108,6 +108,69 @@ for (const relative of MODULES) {
   }
 }
 
+/* ── the festive layer must actually be able to draw ───────────────────────
+   "Not festive enough" was partly a styling argument and partly a bug: the
+   rules for the garland, lights and hero wash were generated on a code path a
+   normal build never runs (`extractExport`), so they silently never reached the
+   browser. Assert that the emitted stylesheet contains the pieces the runtime
+   creates, or the season renders as bare snowflakes again. */
+{
+  const css = fs.readFileSync(path.join(ROOT, 'public/store/base.css'), 'utf8');
+  const required = [
+    ['the falling-snow layer', '.armonia-decoration-layer'],
+    ['the snowflake rule', '.armonia-flake'],
+    ['the treeline', '.armonia-tree'],
+    ['the garland', '.armonia-garland'],
+    ['the string of lights', '.armonia-lights'],
+    ['the corner flakes', '.armonia-corner'],
+    ['the hero season wash', 'has-decorations .hero::after'],
+    ['Printful photo blending', 'data-photo-live'],
+  ];
+  const missing = required.filter(([, needle]) => !css.includes(needle));
+  const runtime = fs.readFileSync(path.join(ROOT, 'store/runtime.js'), 'utf8');
+  const runtimeParts = ['garlandSvg', 'lightsRow', 'armonia-corner', 'decorationFlakes'];
+  const missingRuntime = runtimeParts.filter((part) => !runtime.includes(part));
+  if (missing.length || missingRuntime.length) {
+    failures += missing.length + missingRuntime.length;
+    console.log('  ✗ the festive layer is incomplete:');
+    for (const [label] of missing) console.log(`      missing CSS for ${label}`);
+    for (const part of missingRuntime) console.log(`      runtime never builds ${part}()`);
+  } else {
+    console.log(`  ✓ festive layer complete (snow, ${required.length - 1} pieces, and photo blending)`);
+  }
+}
+
+/* ── the page's layout must still be a list of SECTIONS ─────────────────────
+   `catalog.order` is the section order the bundle renders: hero, marquee,
+   collection, story, promises, newsletter. While reordering the products I
+   assigned that key a list of product ids, and the storefront rendered nothing
+   at all — an empty page between the hero and the footer, with no error in any
+   log. The render check caught it; this names the cause when it happens. */
+{
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'store/catalog.json'), 'utf8'));
+  const layout = catalog.order;
+  const ids = new Set((catalog.products || []).map((p) => p.id));
+  const problems = [];
+  if (!Array.isArray(layout) || !layout.length) {
+    problems.push('order is missing or empty — the page would render no sections');
+  } else {
+    const asProducts = layout.filter((entry) => ids.has(entry));
+    if (asProducts.length) {
+      problems.push(`order contains product ids (${asProducts.join(', ')}) — it must list sections like "collection"`);
+    }
+    for (const section of ['hero', 'collection']) {
+      if (!layout.includes(section)) problems.push(`order is missing the "${section}" section`);
+    }
+  }
+  if (problems.length) {
+    failures += problems.length;
+    console.log('  ✗ catalogue layout order is wrong:');
+    for (const line of problems) console.log(`      ${line}`);
+  } else {
+    console.log(`  ✓ page layout order intact (${layout.join(' → ')})`);
+  }
+}
+
 /* ── legacy DB colour keys must still resolve ───────────────────────────────
    The database kept the old admin's lowercase hyphenated colour keys while the
    page was rebuilt with Printful's names. Both have to mean the same colour or
@@ -397,6 +460,8 @@ for (const relative of ['api/admin/[...slug].js', 'api/store/[...slug].js']) {
     const schemaCols = new Set(
       [...tableMatch[1].matchAll(/^\s{2}([a-z_]+)\s+[a-z]/gm)].map((m) => m[1])
     );
+    const migrationSrc = fs.readFileSync(path.join(ROOT, 'supabase/schema-v17.sql'), 'utf8');
+    for (const match of migrationSrc.matchAll(/add column if not exists\s+([a-z_]+)/gi)) schemaCols.add(match[1]);
     const missingFromCode = [...schemaCols].filter((c) => !listed.has(c));
     const notInSchema = [...listed].filter((c) => !schemaCols.has(c));
     if (missingFromCode.length || notInSchema.length) {

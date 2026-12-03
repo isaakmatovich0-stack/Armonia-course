@@ -12,6 +12,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
   if (url) { const el = document.getElementById('faviconLink'); if (el) el.href = url; }
 }).catch(() => {});
 </script>
+<link rel="stylesheet" href="/admin/transcription-admin.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
@@ -136,6 +137,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       <div class="tab" data-panel="updates">Course Updates <span id="updatesTabBadge" class="tab-badge" style="display:none;"></span></div>
       <div class="tab" data-panel="orders">Store Orders <span id="ordersTabBadge" class="tab-badge" style="display:none;"></span></div>
       <div class="tab" data-panel="products">Products &amp; Prices</div>
+      <div class="tab" data-panel="transcription">Transcription Suite</div>
       <div class="tab" data-panel="announcements">Post Announcement</div>
       <div class="tab" data-panel="content">Site Text</div>
       <div class="tab-divider"></div>
@@ -145,6 +147,10 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       <div class="tab" data-panel="account">Account Settings</div>
     </div>
     <main>
+      <section class="panel" id="panel-transcription">
+        <div id="transcriptionAdmin"><p>Loading transcription editor…</p></div>
+        <div id="transcriptionSales"></div>
+      </section>
       <section class="panel active" id="panel-students">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:10px;">
           <div class="student-type-filter" id="studentTypeFilter" style="display:flex; gap:8px;">
@@ -416,7 +422,14 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
           </div>
         </div>
         <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:20px;">Every paid order from the store, newest first. Click an order to see exactly what to pack and where to send it.</p>
+        <div style="border:1px solid var(--border-gold); padding:16px; margin-bottom:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="font-size:1rem;">Store page views</h3><button type="button" id="refreshStoreViewsBtn" style="background:transparent;border:1px solid var(--border-gold);color:var(--gold-light);padding:7px 12px;cursor:pointer;">Refresh views</button></div>
+          <div id="storeViews" role="status" style="margin-top:10px;color:var(--cream);">Loading views…</div>
+          <p style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">Approximate page loads, not unique visitors. Refreshes count; blocked analytics and some bots may not. Days use UTC. Counting starts when enabled.</p>
+        </div>
         <div id="supplierPanel" style="border:1px solid var(--border-gold); padding:14px 16px; margin-bottom:18px; font-size:0.8rem; color:var(--text-muted); line-height:1.9;"></div>
+        <div id="deliveryMonitor" role="status" style="border:1px solid var(--border-gold); padding:14px 16px; margin-bottom:8px; font-size:0.85rem; white-space:pre-line;">Checking delivery queue…</div>
+        <button type="button" id="deliverySweepBtn" style="background:transparent; border:1px solid var(--border-gold); color:var(--gold-light); padding:8px 16px; margin-bottom:18px; cursor:pointer;">Process eligible delivery jobs</button>
         <div id="ordersStats" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px;"></div>
         <div id="ordersList"></div>
       </section>
@@ -440,7 +453,9 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
           <button type="button" id="syncStoreBtn" style="background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); padding:9px 16px; font-size:0.82rem; cursor:pointer;">Sync colours &amp; sizes from Printful</button>
           <button type="button" id="importVariantsBtn" style="background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); padding:9px 16px; font-size:0.82rem; cursor:pointer;">Import variants from Printful</button>
           <button type="button" id="checkPrintfulBtn" style="background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); padding:9px 16px; font-size:0.82rem; cursor:pointer;">Check Printful connection</button>
+          <button type="button" id="mockupsBtn" style="background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); padding:9px 16px; font-size:0.82rem; cursor:pointer;">Find missing colour photos</button>
         </div>
+        <div id="mockupsPanel" style="display:none; border:1px solid var(--border-gold); padding:16px; margin:14px 0;"></div>
 <div id="productsNotice"></div>
 
         <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; border:1px solid var(--border-gold); padding:16px; margin-bottom:22px;">
@@ -844,10 +859,22 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         if (tab.dataset.panel === 'auditions') { loadAuditions(); }
         if (tab.dataset.panel === 'messages') { renderInbox(); }
         if (tab.dataset.panel === 'updates') { loadCourseUpdates(); }
-        if (tab.dataset.panel === 'orders') { loadStoreOrders(); }
+        if (tab.dataset.panel === 'orders') { loadStoreOrders(); loadStoreViews(); }
         if (tab.dataset.panel === 'products') { loadStoreProducts(); }
+        if (tab.dataset.panel === 'transcription') { window.transcriptionAdmin.open(adminFetch); }
       });
     });
+
+    async function loadStoreViews() {
+      const box = document.getElementById('storeViews');
+      box.textContent = 'Loading views…';
+      try {
+        const data = await adminFetch('/api/admin/store-views');
+        const since = data.firstViewAt ? ` · Counting since ${new Date(data.firstViewAt).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' })} UTC` : ' · No views recorded yet';
+        box.textContent = `Total: ${data.total.toLocaleString()}  |  Today: ${data.today.toLocaleString()}  |  Last 7 days: ${data.last7Days.toLocaleString()}${since}`;
+      } catch (err) { box.textContent = 'Could not load view statistics. Please retry.'; }
+    }
+    document.getElementById('refreshStoreViewsBtn').addEventListener('click', loadStoreViews);
 
     // ── Products & Prices ──
     // The editor writes straight to /api/admin/store-products. Every input is
@@ -906,6 +933,35 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
             <label style="display:block; font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); margin-bottom:5px;">Description</label>
             <textarea rows="2" data-field="description" data-id="${p.id}"
                       style="width:100%; background:var(--charcoal-3); border:1px solid var(--border-gold); color:var(--cream); padding:9px 11px; font-size:0.86rem; resize:vertical;">${(p.description || '').replace(/</g, '&lt;')}</textarea>
+          </div>
+
+          <div style="margin-top:16px; border-top:1px solid var(--border-gold); padding-top:14px;">
+            <label style="display:block; font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Product photos</label>
+            <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 10px; line-height:1.7;">
+              One photo per colour, so the shop shows the garment in the colour it is selling.
+              Upload the mockup you made in Printful. Leave a colour blank and its card says
+              "add your photo" rather than showing a different colour.
+            </p>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              ${p.colors.map((colour) => {
+                const shot = (p.images || {})[colour] || '';
+                return `
+                  <div style="width:118px;" data-photo-slot="${p.id}|${colour}">
+                    <div style="width:118px; height:126px; border:1px solid var(--border-gold); background:var(--charcoal-3); display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                      ${shot
+                        ? `<img src="${shot}" alt="" style="width:100%; height:100%; object-fit:cover;">`
+                        : `<span style="font-size:0.66rem; color:#e8a8a8; text-align:center; padding:6px; line-height:1.5;">No photo yet</span>`}
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--cream); margin-top:5px;">${colour}</div>
+                    <label style="display:block; margin-top:5px; font-size:0.68rem; color:var(--gold-light); cursor:pointer; border:1px solid var(--border-gold); padding:4px 6px; text-align:center;">
+                      ${shot ? 'Replace' : 'Upload'}
+                      <input type="file" accept="image/*" data-photo-upload="${p.id}" data-photo-colour="${colour}" style="display:none;">
+                    </label>
+                    ${shot ? `<button type="button" data-photo-clear="${p.id}" data-photo-colour="${colour}"
+                        style="margin-top:4px; width:100%; background:transparent; border:1px solid #e8a8a8; color:#e8a8a8; font-size:0.66rem; padding:3px; cursor:pointer;">Remove</button>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>
           </div>
 
           <details style="margin-top:12px;">
@@ -1285,7 +1341,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         <div style="display:flex; gap:12px; align-items:center; margin-top:14px; flex-wrap:wrap;">
           <button type="button" id="applyStoreSync" style="background:var(--gold); color:var(--charcoal); border:none; padding:9px 18px; font-weight:600; cursor:pointer; font-size:0.82rem;">Apply these changes</button>
           <span id="storeSyncStatus" style="font-size:0.8rem; color:var(--text-muted);">
-            Colours and sizes only. Prices, copy and artwork are untouched.
+            Colours, sizes and Printful's own mockups. Prices and copy are untouched.
           </span>
         </div>`;
 
@@ -1384,6 +1440,237 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         button.disabled = false;
       }
     }
+
+    // ── Missing colour photos ──
+    // Show actual storefront slots and optionally import existing, unambiguous
+    // Printful previews. Do not claim that a task generated a new image.
+    async function openMockupPanel(previousResult = null) {
+      const panel = document.getElementById('mockupsPanel');
+      const button = document.getElementById('mockupsBtn');
+      panel.style.display = 'block';
+      panel.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted);">Checking every colour…</p>';
+      button.disabled = true;
+      try {
+        const data = await adminFetch('/api/admin/store-mockups');
+        const products = data.products || [];
+        const blanks = products.filter((p) => (p.blankColours || []).length);
+
+        const heading = blanks.length
+          ? `${blanks.length} product(s) have colours with no photograph.`
+          : products.length ? 'No photo slots are empty. Please review the images.' : 'No store products were found.';
+
+        const rows = products.map((p) => {
+          const chips = (p.colours || []).map((c) => {
+            const tone = c.photo ? '#8fd18f' : c.available ? '#e8c88a' : '#e8a8a8';
+            const label = c.photo ? 'on store' : c.available ? 'available to import' : 'NO PHOTO';
+            return `<span style="display:inline-flex; align-items:center; gap:6px; border:1px solid rgba(255,255,255,.12); padding:3px 8px; margin:3px 4px 0 0; font-size:0.74rem; color:var(--cream);">
+              <span style="width:8px; height:8px; border-radius:50%; background:${tone};"></span>${c.name}
+              <em style="color:${tone}; font-style:normal; font-size:0.68rem;">${label}</em></span>`;
+          }).join('');
+          const canGenerate = Object.keys(p.importable || {}).length;
+          return `<div style="padding:9px 0; border-bottom:1px solid rgba(255,255,255,.06);">
+            <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:baseline;">
+              <strong style="font-size:0.82rem; color:var(--gold-light);">${p.name}</strong>
+              ${canGenerate ? `<button type="button" data-generate="${p.id}" style="background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); padding:5px 10px; font-size:0.74rem; cursor:pointer;">Import ${canGenerate} available photo(s)</button>` : ''}
+            </div>
+            <div style="margin-top:5px;">${chips}</div>
+            <div data-template-controls="${p.id}" style="margin-top:10px;"></div>
+            <div data-render-result="${p.id}" role="status" aria-live="polite" style="margin-top:8px;"></div>
+          </div>`;
+        }).join('');
+
+        panel.innerHTML = `
+          <p style="font-size:0.85rem; color:var(--cream); margin:0 0 4px;">${heading}</p>
+          <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 12px; line-height:1.6;">
+            Choose the saved Printful template that belongs to each product. Rendered
+            images are not published until you review and save them. You can also upload
+            photos directly in the product editor below.
+          </p>
+          <div id="mockupResult" role="status" aria-live="polite" style="margin:12px 0;"></div>
+          ${rows}`;
+        if (previousResult) {
+          document.getElementById('mockupResult').replaceWith(previousResult);
+        }
+        if (data.templatesError) {
+          const warning = document.createElement('p');
+          warning.style.color = '#e8a8a8';
+          warning.textContent = data.templatesError;
+          panel.prepend(warning);
+        }
+        for (const product of products) {
+          const box = [...panel.querySelectorAll('[data-template-controls]')].find((node) => node.dataset.templateControls === product.id);
+          if (!box) continue;
+          if (product.id === 'hat-embroidered') {
+            box.textContent = 'Hat artwork is frozen; rendering is disabled.';
+            continue;
+          }
+          if (!(product.templates || []).length) {
+            box.textContent = 'No compatible saved template was found for this product.';
+            continue;
+          }
+          const select = document.createElement('select');
+          select.setAttribute('aria-label', `Printful template for ${product.name}`);
+          select.style.cssText = 'max-width:100%; padding:6px; background:var(--charcoal-3); color:var(--cream); border:1px solid var(--border-gold);';
+          const placeholder = document.createElement('option');
+          placeholder.value = '';
+          placeholder.textContent = 'Choose the matching Printful template…';
+          select.appendChild(placeholder);
+          for (const template of product.templates) {
+            const option = document.createElement('option');
+            option.value = template.id;
+            option.textContent = `${template.title} (${template.colours.join(', ')})`;
+            select.appendChild(option);
+          }
+          const render = document.createElement('button');
+          render.type = 'button';
+          render.textContent = 'Render photos for review';
+          render.style.cssText = 'margin:6px; padding:6px 10px; background:transparent; color:var(--gold-light); border:1px solid var(--border-gold); cursor:pointer;';
+          render.addEventListener('click', () => renderTemplateMockups(product, select.value, render));
+          box.append(select, render);
+        }
+      } catch (err) {
+        panel.innerHTML = '';
+        const message = document.createElement('p');
+        message.style.cssText = 'font-size:0.85rem; color:#e8a8a8;';
+        message.textContent = `Could not refresh the photo list: ${err.message}`;
+        panel.appendChild(message);
+        if (previousResult) panel.appendChild(previousResult);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    let mockupRenderBusy = false;
+
+    async function renderTemplateMockups(product, templateId, button) {
+      const panel = document.getElementById('mockupsPanel');
+      const result = [...panel.querySelectorAll('[data-render-result]')].find((node) => node.dataset.renderResult === product.id);
+      if (!result) return;
+      if (mockupRenderBusy) { result.textContent = 'Another photo operation is running. Please wait.'; return; }
+      if (!templateId) { result.textContent = 'Choose the matching Printful template first.'; return; }
+      mockupRenderBusy = true;
+      button.disabled = true;
+      const listButton = document.getElementById('mockupsBtn');
+      listButton.disabled = true;
+      result.textContent = 'Starting Printful rendering…';
+      try {
+        const started = await adminFetch('/api/admin/store-mockups', { method: 'POST', body: JSON.stringify({ action: 'start', productId: product.id, templateId }) });
+        const deadline = Date.now() + 120000;
+        let task;
+        while (Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          task = await adminFetch('/api/admin/store-mockups', { method: 'POST', body: JSON.stringify({ action: 'poll', handle: started.handle }) });
+          if (task.status === 'completed') break;
+          result.textContent = 'Printful is rendering. Please keep this page open…';
+        }
+        if (!task || task.status !== 'completed') throw new Error('Printful did not finish in time. No photos were changed.');
+        result.replaceChildren();
+        const lead = document.createElement('p');
+        lead.textContent = 'Review each colour and artwork placement, then save only the correct photos.';
+        result.appendChild(lead);
+        const entries = Object.entries(task.images || {});
+        if (!entries.length) { lead.textContent = 'Printful returned no usable photos. No photos were changed.'; return; }
+        for (const [colour, photo] of entries) {
+          const card = document.createElement('div');
+          card.style.cssText = 'display:inline-flex; vertical-align:top; flex-direction:column; gap:5px; width:160px; margin:8px;';
+          const img = document.createElement('img');
+          img.src = photo.url;
+          img.alt = `${product.name} ${colour} preview`;
+          img.style.cssText = 'width:160px; height:160px; object-fit:contain; background:#f6f3eb;';
+          const caption = document.createElement('span');
+          caption.textContent = `${colour} — ${photo.placement || 'mockup'}`;
+          const save = document.createElement('button');
+          save.type = 'button';
+          save.textContent = 'Save this photo';
+          save.style.cssText = 'padding:7px; cursor:pointer;';
+          save.addEventListener('click', async () => {
+            if (mockupRenderBusy) return;
+            if (!confirm(`Save the ${colour} photo for ${product.name}? This replaces any existing photo for that colour.`)) return;
+            mockupRenderBusy = true;
+            listButton.disabled = true;
+            const buttons = [...result.querySelectorAll('button')];
+            const previouslyDisabled = buttons.map((b) => b.disabled);
+            buttons.forEach((b) => { b.disabled = true; });
+            try {
+              await adminFetch('/api/admin/store-mockups', { method: 'POST', body: JSON.stringify({ action: 'save', handle: started.handle, colour, replace: true }) });
+              save.textContent = 'Saved';
+              previouslyDisabled[buttons.indexOf(save)] = true;
+            } catch (err) {
+              const error = document.createElement('span');
+              error.style.color = '#e8a8a8';
+              error.textContent = `Could not save ${colour}: ${err.message}`;
+              card.appendChild(error);
+            } finally {
+              buttons.forEach((b, i) => { b.disabled = previouslyDisabled[i]; });
+              listButton.disabled = false;
+              mockupRenderBusy = false;
+            }
+          });
+          card.append(img, caption, save);
+          result.appendChild(card);
+        }
+      } catch (err) {
+        result.textContent = `Could not render photos: ${err.message}`;
+      } finally {
+        button.disabled = false;
+        listButton.disabled = false;
+        mockupRenderBusy = false;
+      }
+    }
+
+    async function generateMockups(productId, button) {
+      if (mockupRenderBusy) return;
+      mockupRenderBusy = true;
+      const result = document.getElementById('mockupResult');
+      // Show progress and failures beside the product the owner clicked.
+      button.parentElement.insertAdjacentElement('afterend', result);
+      const originalLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Importing photos…';
+      result.textContent = 'Checking Printful photos and importing available images…';
+      let refresh = false;
+      try {
+        const data = await adminFetch('/api/admin/store-mockups', {
+          method: 'POST',
+          body: JSON.stringify({ productId, action: 'import' }),
+        });
+        result.replaceChildren();
+        const message = document.createElement('p');
+        message.style.cssText = `font-size:0.82rem; color:${data.generated ? '#8fd18f' : '#e8c88a'};`;
+        message.textContent = data.message || 'Printful returned no result.';
+        result.appendChild(message);
+        const fails = data.failures || [];
+        if (fails.length) {
+          const list = document.createElement('ul');
+          list.style.cssText = 'font-size:0.76rem; color:#e8a8a8; margin:6px 0 0 16px;';
+          for (const failure of fails) {
+            const item = document.createElement('li');
+            item.textContent = `${failure.colour}: ${failure.error}`;
+            list.appendChild(item);
+          }
+          result.appendChild(list);
+        }
+        refresh = Boolean(data.generated);
+      } catch (err) {
+        result.replaceChildren();
+        const message = document.createElement('p');
+        message.style.cssText = 'font-size:0.82rem; color:#e8a8a8;';
+        message.textContent = `Could not import photos: ${err.message}`;
+        result.appendChild(message);
+      } finally {
+        button.disabled = false;
+        button.textContent = originalLabel;
+        mockupRenderBusy = false;
+      }
+      // Preserve the result and any errors while refreshing the photo chips.
+      if (refresh) await openMockupPanel(result);
+    }
+
+    document.getElementById('mockupsBtn')?.addEventListener('click', () => openMockupPanel());
+    document.getElementById('mockupsPanel')?.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-generate]');
+      if (target) generateMockups(target.getAttribute('data-generate'), target);
+    });
 
     document.getElementById('checkPrintfulBtn')?.addEventListener('click', checkPrintful);
     document.getElementById('syncStoreBtn')?.addEventListener('click', previewStoreSync);
@@ -1550,6 +1837,77 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
           const id = input.dataset.id;
           productDrafts[id] = productDrafts[id] || {};
           productDrafts[id][input.dataset.field] = input.value;
+        });
+      });
+
+      // ── per-colour product photos ──────────────────────────────────────────
+      //
+      // There was no way to give a product a photo except by running a Printful
+      // sync, and when that sync cannot run the shop has no picture of the thing
+      // being sold. These two handlers make the photo directly editable: upload
+      // to storage, then PATCH the product's colour -> URL map. The uploader
+      // itself (site-images bucket) already existed for course photos.
+      async function saveProductPhoto(productId, colour, url) {
+        const product = storeProducts.find((p) => p.id === productId);
+        if (!product) return;
+        const images = { ...(product.images || {}) };
+        if (url) images[colour] = url;
+        else delete images[colour];
+        const res = await adminFetch('/api/admin/store-products', {
+          method: 'PATCH',
+          body: JSON.stringify({ id: productId, images }),
+        });
+        const index = storeProducts.findIndex((p) => p.id === productId);
+        if (index !== -1) storeProducts[index] = res.product;
+      }
+
+      function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Could not read that file.'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      document.querySelectorAll('[data-photo-upload]').forEach((input) => {
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const productId = input.dataset.photoUpload;
+          const colour = input.dataset.photoColour;
+          const slot = input.closest('[data-photo-slot]');
+          const label = slot && slot.querySelector('label');
+          const original = label ? label.textContent.trim() : 'Upload';
+          if (label) label.lastChild.textContent = ' Uploading…';
+          try {
+            if (file.size > 6 * 1024 * 1024) throw new Error('That image is over 6MB.');
+            const dataUrl = await readFileAsDataUrl(file);
+            const contentType = file.type || 'image/png';
+            const uploaded = await adminFetch('/api/admin/upload-image', {
+              method: 'POST',
+              body: JSON.stringify({ imageBase64: dataUrl, contentType }),
+            });
+            await saveProductPhoto(productId, colour, uploaded.url);
+            location.reload();
+          } catch (err) {
+            if (label) label.lastChild.textContent = ` ${original}`;
+            alert(err.message);
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-photo-clear]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const productId = button.dataset.photoClear;
+          const colour = button.dataset.photoColour;
+          if (!confirm(`Remove the ${colour} photo? The card will show "add your photo".`)) return;
+          try {
+            await saveProductPhoto(productId, colour, null);
+            location.reload();
+          } catch (err) {
+            alert(err.message);
+          }
         });
       });
 
@@ -1809,8 +2167,23 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       }
     }
 
+    async function loadDeliveryMonitor() {
+      const box = document.getElementById('deliveryMonitor');
+      box.textContent = 'Checking delivery queue…';
+      try {
+        const data = await adminFetch('/api/admin/store-delivery-status');
+        const sample = list => (list || []).map(job => `${job.order} (${job.kind})`).join(', ');
+        box.textContent = `Delivery queue (all managed orders): ${data.review} need review, ${data.expiredLeases} expired leases, ${data.overdue} overdue.\n` +
+          [data.review ? `Review: ${sample(data.reviewSample)}` : '', data.expiredLeases ? `Expired: ${sample(data.expiredSample)}` : '', data.overdue ? `Overdue: ${sample(data.overdueSample)}` : ''].filter(Boolean).join('\n') +
+          '\nCheck providers before taking action; never blindly resend. Refresh to check again. This panel does not send alerts.';
+      } catch {
+        box.textContent = 'Delivery monitoring is unavailable. Investigate before relying on order processing.';
+      }
+    }
+
     async function loadStoreOrders() {
       loadSupplierPanel();
+      loadDeliveryMonitor();
       const list = document.getElementById('ordersList');
       const stats = document.getElementById('ordersStats');
       list.innerHTML = '<p style="color:var(--text-muted); font-size:0.85rem;">Loading orders…</p>';
@@ -1831,11 +2204,13 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       const revenue = storeOrders.filter(o => o.status !== 'refunded' && o.status !== 'cancelled').reduce((sum, o) => sum + (o.amount_total || 0), 0);
       const units = storeOrders.reduce((sum, o) => sum + (Array.isArray(o.items) ? o.items.reduce((n, i) => n + (i.quantity || 0), 0) : 0), 0);
       const toShip = storeOrders.filter(o => o.status === 'paid' || o.status === 'packed').length;
+      const needsReview = storeOrders.filter(o => (o.delivery_jobs || []).some(j => j.state === 'review' || (j.state === 'running' && j.lease_until && Date.parse(j.lease_until) < Date.now()))).length;
       stats.innerHTML = [
         ['Orders', storeOrders.length],
         ['Revenue', money(revenue)],
         ['Items sold', units],
         ['Awaiting shipment', toShip],
+        ['Delivery review', needsReview],
       ].map(([label, value]) => `
         <div style="border:1px solid var(--border-gold); padding:14px 16px;">
           <div style="font-size:0.68rem; letter-spacing:1.4px; text-transform:uppercase; color:var(--text-muted); margin-bottom:6px;">${label}</div>
@@ -1898,8 +2273,12 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
                   ${order.fulfilment_error ? `<br><span style="color:#e8a8a8; font-size:0.78rem;">${order.fulfilment_error}</span>` : ''}
                 </p>
               </div>` : ''}
+              ${order.recovery_managed ? `<div style="margin-top:18px; padding:14px 16px; border:1px solid var(--border-gold);">
+                <p style="font-size:0.68rem; text-transform:uppercase; letter-spacing:1px;">Delivery recovery</p>
+                ${(order.delivery_jobs || []).map(job => `<p style="font-size:0.8rem;">${job.kind === 'receipt' ? 'Receipt' : 'Supplier'}: ${['pending','running','done','review','skipped'].includes(job.state) ? job.state : 'unknown'}${job.state === 'review' || (job.state === 'running' && job.lease_until && Date.parse(job.lease_until) < Date.now()) ? ' — check the provider before taking action; do not resend blindly.' : ''}</p>`).join('') || '<p style="color:#e8a8a8;">Delivery status unavailable — investigate this order.</p>'}
+              </div>` : ''}
               <div style="display:flex; gap:8px; margin-top:18px; flex-wrap:wrap;">
-                <button type="button" data-send-supplier="${order.number}" style="background:transparent; border:1px solid var(--border-gold); color:var(--gold-light); padding:7px 14px; font-size:0.75rem; cursor:pointer;">Send to supplier</button>
+                <button type="button" ${order.recovery_managed ? 'disabled title="Protected order: verify supplier before taking action"' : ''} data-send-supplier="${order.number}" style="background:transparent; border:1px solid var(--border-gold); color:var(--gold-light); padding:7px 14px; font-size:0.75rem; cursor:pointer;">Send to supplier</button>
                 ${['paid', 'packed', 'shipped', 'refunded'].map(status => `<button type="button" data-order-status="${status}" data-order-id="${order.id}" style="background:${order.status === status ? 'var(--gold)' : 'transparent'}; color:${order.status === status ? 'var(--charcoal)' : 'var(--gold-light)'}; border:1px solid var(--border-gold); padding:7px 14px; font-size:0.75rem; text-transform:capitalize; cursor:pointer;">${status}</button>`).join('')}
                 <a href="mailto:${order.email || ''}?subject=${encodeURIComponent('Your Armonia Connect order ' + order.number)}" style="margin-left:auto; align-self:center; font-size:0.78rem; color:var(--gold-light); text-decoration:underline;">Email customer</a>
               </div>
@@ -1950,6 +2329,17 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       });
     }
 
+    document.getElementById('deliverySweepBtn').addEventListener('click', async event => {
+      if (!confirm('Process up to five eligible delivery jobs? This can send receipts and submit paid orders to the supplier. Jobs requiring review will not be resent.')) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = 'Processing…';
+      try {
+        const result = await adminFetch('/api/admin/store-delivery-sweep', { method:'POST' });
+        alert(`Delivery jobs processed: ${result.done} done, ${result.review} need review, ${result.pending} awaiting retry, ${result.skipped} skipped. Check provider records before taking action.`);
+      } catch (err) { alert(err.message); }
+      finally { button.disabled = false; button.textContent = 'Process eligible delivery jobs'; loadStoreOrders(); }
+    });
     document.getElementById('refreshOrdersBtn').addEventListener('click', loadStoreOrders);
     document.getElementById('exportOrdersBtn').addEventListener('click', () => {
       if (!storeOrders.length) return;
@@ -3134,5 +3524,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       });
     }
   </script>
+<script src="/admin/transcription-admin.js"></script>
+<script src="/admin/transcription-sales.js"></script>
 </body>
 </html>

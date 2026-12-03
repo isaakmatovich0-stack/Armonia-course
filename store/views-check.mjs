@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { recordStoreView, readStoreViews } from '../lib/store/views.js';
+const env = { VERCEL: '1', VERCEL_ENV: 'production', SESSION_SECRET: 'test-secret' };
+const req = { headers: { 'x-real-ip': '192.0.2.1', host: 'www.armoniaconnect.com', origin: 'https://www.armoniaconnect.com', 'user-agent': 'Mozilla' } };
+let calls = [];
+const db = { rpc: async (name, args) => { calls.push({ name, args }); return name === 'record_store_view' ? { data: true } : { data: { total: 4, today: 2, last7Days: 4 } }; } };
+assert.deepEqual(await recordStoreView({ req, db, env, now: new Date('2026-01-01T00:00:00Z') }), { recorded: true });
+assert.match(calls[0].args.p_client_hash, /^[a-f0-9]{64}$/);
+assert.ok(!JSON.stringify(calls).includes('192.0.2.1'));
+const firstHash = calls[0].args.p_client_hash;
+await recordStoreView({ req, db, env, now: new Date('2026-01-02T00:00:00Z') });
+assert.notEqual(calls[1].args.p_client_hash, firstHash);
+assert.deepEqual(await recordStoreView({ req, db, env: { ...env, VERCEL_ENV: 'preview' } }), { disabled: true });
+assert.deepEqual(await recordStoreView({ req: { headers: { ...req.headers, origin: 'https://evil.test' } }, db, env }), { rejected: true });
+assert.deepEqual(await recordStoreView({ req: { headers: { ...req.headers, 'user-agent': 'Googlebot' } }, db, env }), { ignored: true });
+assert.deepEqual(await recordStoreView({ req: { headers: { ...req.headers, 'x-real-ip': '' } }, db, env }), { rejected: true });
+assert.equal((await readStoreViews(db)).total, 4);
+await assert.rejects(readStoreViews({ rpc: async () => ({ error: 'down' }) }));
+await assert.rejects(recordStoreView({ req, env, db: { rpc: async () => ({ error: 'down' }) } }));
+const source = fs.readFileSync('public/store/views.js', 'utf8');
+function browser({ visibility = 'visible', dnt = false } = {}) {
+  const calls = []; let listener;
+  const document = { visibilityState: visibility, addEventListener: (_, cb) => { listener = cb; } };
+  const window = {}; window.top = window.self = window;
+  vm.runInNewContext(source, { window, document, navigator: { doNotTrack: dnt ? '1' : '0' }, fetch: (...args) => { calls.push(args); return Promise.resolve(); } });
+  return { calls, document, listener };
+}
+const visible = browser(); assert.equal(visible.calls.length, 1); visible.listener(); assert.equal(visible.calls.length, 1);
+const hidden = browser({ visibility: 'hidden' }); assert.equal(hidden.calls.length, 0); hidden.document.visibilityState = 'visible'; hidden.listener(); hidden.listener(); assert.equal(hidden.calls.length, 1);
+assert.equal(browser({ dnt: true }).calls.length, 0);
+for (const f of ['index','shipping','care','contact']) assert.match(fs.readFileSync(`public/store/${f}.html`, 'utf8'), /\/store\/views\.js/);
+assert.equal(JSON.parse(fs.readFileSync('store/catalog.json')).elements['#story > div.story-copy:nth-of-type(2) > button.story-cta'].actionHref, '/');
+console.log('Store views and link checks passed');

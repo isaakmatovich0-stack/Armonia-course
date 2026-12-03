@@ -57,6 +57,137 @@ const OUT = {
   catalog: path.join(ROOT, 'store/catalog.json'),
 };
 
+/* ─────────────────────── photos from Printful's CDN ─────────────────────── */
+
+/**
+ * A synced mockup is a photograph of the garment on a light grey studio field.
+ * Dropped into a card as-is it reads as a grey tile with a product in it —
+ * "all of the mockups are on their own backgrounds", which is exactly how the
+ * owner described it.
+ *
+ * Multiply blending composites the white/grey field away against the card's
+ * cream background and leaves the garment, so the photo sits ON the page
+ * instead of in a box. It only applies to `[data-photo-live]`, which the
+ * runtime sets for absolute CDN URLs — our own artwork already has a
+ * transparent or cream background and must not be darkened.
+ *
+ * The hover scale is kept on the card's own transform so blending cannot clip
+ * it. */
+const LIVE_PHOTO_CSS = `
+.store-shipping-form { margin: 20px 0; }
+.store-shipping-form label { font-size: 14px; font-weight: 600; }
+.store-shipping-form input { display: block; width: 100%; min-height: 44px; margin-top: 5px; padding: 10px; border: 1px solid #9da5a1; border-radius: 4px; background: #fff; color: #17282c; font: inherit; }
+.store-shipping-form input:focus { outline: 2px solid #a98243; outline-offset: 1px; }
+img[data-photo-live="true"] {
+  mix-blend-mode: multiply;
+  object-fit: contain;
+}
+/* The card behind a live mockup must be the same cream the blend multiplies
+   onto. Multiply-blending takes the white field of Printful's photo and tints it with
+   whatever is underneath, so the garment sits on the page instead of inside a
+   grey rectangle — but only if what is underneath is the page's cream. Flatten
+   the wrap's own background too, or a darker panel shows through the photo. */
+.product-image-wrap:has(img[data-photo-live="true"]),
+.product-modal-image:has(img[data-photo-live="true"]),
+.cart-item-image:has(img[data-photo-live="true"]),
+.search-product-image:has(img[data-photo-live="true"]) {
+  background: var(--cream, #f6f3eb) !important;
+  box-shadow: none;
+}
+.floating-cap img[data-photo-live="true"],
+img[data-edit-image="hero"][data-photo-live="true"] {
+  mix-blend-mode: multiply;
+  object-fit: contain;
+  filter: drop-shadow(6px 16px 14px #1525291f);
+}
+`;
+
+/* ──────────────────── more season, one switch ───────────────────────────── */
+
+/**
+ * The festive layer was one small garland of 18 flakes and two 46px trees, all
+ * clipped inside a 656px hero — barely visible, and the owner's verdict was
+ * "not festive enough". This adds, still behind the single admin switch:
+ *
+ *   • a scalloped garland with warm bulbs across the top of the hero
+ *   • a row of glowing lights that pulse out of step
+ *   • four corner snowflakes
+ *   • a warm wash and a vignette over the hero so the season is felt in the
+ *     colour temperature, not just in clip art
+ *
+ * Deliberately no red: the storefront is ink, cream and gold, and Santa-red
+ * would look bolted on. It reads as a warm, gilded December instead.
+ */
+const SEASON_CSS = `
+/* a warm wash over the whole hero while the season is on */
+html.has-decorations .hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(120% 90% at 50% -10%, #e5be7326 0%, #e5be730f 34%, transparent 62%),
+    radial-gradient(70% 60% at 12% 100%, #b3cdda26 0%, transparent 60%),
+    radial-gradient(70% 60% at 88% 100%, #e5be731f 0%, transparent 60%);
+}
+
+/* the garland across the top of the stage */
+.armonia-decoration-layer .armonia-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 46px;
+  opacity: 0.8;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.16));
+}
+
+/* the string of lights, swaying */
+.armonia-decoration-layer .armonia-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+}
+.armonia-decoration-layer .armonia-lights > span {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f7e7bd;
+  box-shadow: 0 0 9px 3px #e5be7373;
+  animation: armoniaTwinkle 2.9s ease-in-out infinite;
+}
+@keyframes armoniaTwinkle {
+  0%, 100% { opacity: 0.32; transform: translateY(0) scale(0.85); }
+  50%      { opacity: 1;    transform: translateY(5px) scale(1.12); }
+}
+
+/* four corner flakes, static so they survive reduced motion */
+.armonia-decoration-layer .armonia-corner {
+  position: absolute;
+  opacity: 0.42;
+}
+.armonia-decoration-layer .armonia-corner.is-tl { top: 8px; left: 10px; }
+.armonia-decoration-layer .armonia-corner.is-tr { top: 12px; right: 14px; }
+.armonia-decoration-layer .armonia-corner.is-bl { bottom: 10px; left: 22px; }
+.armonia-decoration-layer .armonia-corner.is-br { bottom: 14px; right: 26px; }
+
+/* the four-stage treeline */
+.armonia-decoration-layer .armonia-tree.is-left-inner { left: 84px; bottom: 3px; opacity: 0.4; }
+.armonia-decoration-layer .armonia-tree.is-right-inner { right: 96px; bottom: 2px; opacity: 0.34; }
+
+@media (prefers-reduced-motion: reduce) {
+  .armonia-decoration-layer .armonia-lights > span { animation: none; opacity: 0.6; }
+  html.has-decorations .hero::after { background: radial-gradient(120% 90% at 50% -10%, #e5be7322 0%, transparent 60%); }
+}
+`;
+
+/* ────────────────────────── the photo manifest ──────────────────────────── */
+
 const write = (file, data) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, data);
@@ -169,12 +300,12 @@ const SITE_COPY = {
  * rather than re-added: this map carries state, not products.
  */
 const PRODUCT_STATE = {
+  "unisex-classic-tee": { price: 30, inStock: true },
+  "windbreaker-embroidered": { price: 45, inStock: true },
+  "hat-embroidered": { price: 25, inStock: true },
+  "hoodie-embroidered": { price: 45, inStock: true },
+  "beanie-embroidered": { price: 20, inStock: true },
   "sticker": { price: 3.5, inStock: true },
-  "hat-embroidered": { price: 23, inStock: true },
-  "beanie-embroidered": { price: 17, inStock: true },
-  "windbreaker-embroidered": { price: 31, inStock: true },
-  "unisex-classic-tee": { price: 20.5, inStock: true },
-  "hoodie-embroidered": { price: 41.5, inStock: true },
 };
 
 function applyProductState(catalog) {
@@ -349,7 +480,17 @@ const PATCHES = [
     // bundle's own money formatters, so live prices keep flowing through.
     name: 'shipping accordion copy',
     find: `children:["Launch plan: ",Fe(Gc)," standard US shipping, free for orders"," ",Fe(ba),"+. A 30-day return window is planned for unworn goods. This is a preview collection; fulfillment and final policies will be connected before launch."]`,
-    replace: `children:["Standard US shipping is ",Fe(Gc),", free on orders"," ",Fe(ba),"+. You have 30 days to return unworn goods, handled at our US fulfilment partner — and if anything arrives damaged or wrong, send a photo and we replace it free."]`,
+    replace: `children:["Shipping is calculated at checkout based on your items and delivery address. You have 30 days to return unworn goods, handled at our US fulfilment partner — and if anything arrives damaged or wrong, send a photo and we replace it free."]`,
+  },
+  {
+    name: 'product shipping message',
+    find: 'children:["Free US shipping on orders ",Fe(ba),"+"]',
+    replace: 'children:"Shipping calculated at checkout"',
+  },
+  {
+    name: 'announcement shipping message',
+    find: 'children:["FREE US SHIPPING ON ORDERS ",Fe(ba),"+"]',
+    replace: 'children:"SHIPPING CALCULATED AT CHECKOUT"',
   },
   {
     // Footer's "STORE PREVIEW" badge is a leftover from the demo export. The
@@ -371,6 +512,64 @@ const PATCHES = [
     every: true,
   },
   {
+    // Pin the centerpiece to the hat, regardless of the Studio featured setting.
+    // If the hat is removed from configuration, keep the illustration but send
+    // shoppers to the collection rather than a non-existent product.
+    name: 'always feature the hat',
+    find: 'At=ul.find(y=>y.id===s.featuredId)||ul[0]',
+    replace: 'At=ul.find(y=>y.id==="hat-embroidered")||{id:"hat-embroidered",name:"Armonia Connect Hat",type:"cap",price:0,colors:["Black"],initialColor:"Black",images:{}}',
+  },
+  {
+    name: 'ensure the frozen hero has a black swatch definition',
+    find: 'ul=s.products,Jt=s.colors,ba=s.site.shippingThreshold',
+    replace: 'ul=s.products,Jt={...s.colors,Black:s.colors.Black||{name:"Black",hex:"#212729"}},ba=s.site.shippingThreshold',
+  },
+  {
+    name: 'hide hero price if the hat is absent',
+    find: 'className:"hero-price",children:Fe(At.price)',
+    replace: 'className:"hero-price",children:ul.some(p=>p.id==="hat-embroidered")?Fe(At.price):""',
+  },
+  {
+    name: 'open the hat only when it exists',
+    find: 'hero:u.jsx(gg,{onShop:()=>He(),onProduct:_=>Pe(At,_)})',
+    replace: 'hero:u.jsx(gg,{onShop:()=>He(),onProduct:_=>ul.some(p=>p.id==="hat-embroidered")?Pe(At,_):He()})',
+  },
+  {
+    name: 'cycle available hat colours on reload',
+    find: 'function gg({onShop:s,onProduct:y}){const[h,f]=B.useState(At.initialColor)',
+    replace: 'function gg({onShop:s,onProduct:y}){const[h,f]=B.useState(()=>globalThis.__armoniaNextHatColour?globalThis.__armoniaNextHatColour(At.colors):"Black")',
+  },
+  {
+    name: 'hero offers only the available illustrated hat colours',
+    find: 'className:"hero-swatch-row",children:At.colors.map(',
+    replace: 'className:"hero-swatch-row",children:At.colors.filter(K=>["Black","Navy Blue","Burgundy Maroon"].includes(K)&&Jt[K]).map(',
+  },
+  {
+    name: 'identify the approximate hat colour illustrations',
+    find: 'className:"hero-color-name",children:Jt[h].name',
+    replace: 'className:"hero-color-name",children:Jt[h].name+(h==="Black"?"":" · Colour illustration")',
+  },
+  {
+    name: 'only show the existing black hat detail view',
+    find: 'de==="detail"&&s.type==="cap"?u.jsx("img",{key:`${s.id}-${A}-detail`,className:"product-photo product-photo-cap detail-view",src:Ka(`/images/cap-hero-${A}.webp`)',
+    replace: 'de==="detail"&&s.type==="cap"&&A==="Black"?u.jsx("img",{key:`${s.id}-${A}-detail`,className:"product-photo product-photo-cap detail-view",src:"/images/cap-hero-ink.webp"',
+  },
+  {
+    name: 'only offer the existing black hat detail thumbnail',
+    find: 's.type==="cap"&&u.jsx("button",{"aria-label":"Angled product view",onClick:()=>xe("detail"),className:de==="detail"?"active":"",children:u.jsx("img",{src:Ka(`/images/cap-hero-${A}.webp`),alt:""})})',
+    replace: 's.type==="cap"&&A==="Black"&&u.jsx("button",{"aria-label":"Angled product view",onClick:()=>xe("detail"),className:de==="detail"?"active":"",children:u.jsx("img",{src:"/images/cap-hero-ink.webp",alt:""})})',
+  },
+  {
+    name: 'replace decorative star component with brand logo',
+    find: 'function Bt({className:s="",...y}){return u.jsx("svg",{className:s,viewBox:"0 0 100 100",fill:"none","aria-hidden":"true",...y,children:u.jsx("path",{d:"M50 0C50 33 67 50 100 50C67 50 50 67 50 100C50 67 33 50 0 50C33 50 50 33 50 0Z",fill:"currentColor"})})}',
+    replace: 'function Bt({className:s="",...y}){return u.jsx(Yc,{className:s,...y})}',
+  },
+  {
+    name: 'replace announcement star with brand logo',
+    find: 'className:"announcement-separator",children:"✦"',
+    replace: 'className:"announcement-separator",children:u.jsx(Bt,{})',
+  },
+  {
     // The hero preloads four product photographs, one per colour. After the
     // catalogue was replaced with the real Printful products, those files
     // (cap-hero-sky/ink/ivory/orange.webp) describe a cap that no longer
@@ -380,7 +579,7 @@ const PATCHES = [
     name: 'hero preload follows the featured product',
     find: '["sky","ink","ivory","orange"].forEach(_=>{const W=new Image;W.src=Ka(`/images/cap-hero-${_}.webp`)})',
     replace:
-      '(()=>{const own=(At&&At.images)||{};const first=Object.values(own).find(Boolean);if(!first)return;const W=new Image;W.src=Ka(first)})()',
+      '(()=>{const W=new Image;W.src=Ka("/images/cap-hero-ink.webp")})()',
     every: true, // the path patch below runs first and rewrites the literal
   },
   {
@@ -501,9 +700,15 @@ const PATCHES = [
     // (window.__armoniaPhotoFor, built by the runtime), falls back to the
     // colour SLUG — what the files are actually named — and only then to the
     // neutral placeholder, which does not pretend to be a colour.
+    // The LIVE photo is consulted first, not last. The page's baked-in
+    // `s.images` map is the stale one this rule exists to replace: it still
+    // holds the old local stand-ins (a hoodie "Black" pointing at
+    // hoodie-ink.webp). Checking it first meant every re-render — and a swatch
+    // click is a re-render — snapped straight back to the stand-in, so choosing
+    // a colour looked like it did nothing. Printful's own mockup wins.
     name: 'product photo resolution',
     find: 'Or=(s,y)=>{var f;if((f=s.images)!=null&&f[y])return Ka(s.images[y]);if(s.type==="stickers")return Ka(`/store/images/stickers-${y}.webp`);if(!mg.includes(s.type))return _y;const h=["sky","ink","ivory","orange"].includes(y)?y:"sky";return Ka(`/store/images/${s.type}-${h}.webp`)}',
-    replace: 'Or=(s,y)=>{var f,m,e;if((f=s.images)!=null&&f[y])return Ka(s.images[y]);const live=(m=globalThis.__armoniaPhotoFor)==null?void 0:m.call(globalThis,s,y);if(live)return Ka(live);const slug=(e=globalThis.__armoniaColourSlug)==null?void 0:e.call(globalThis,y);if(slug){const stem=`${s.type}-${slug}`;const front=s.type==="windbreaker"?`windbreaker-front-${slug}`:stem;if(globalThis.__armoniaPhotoExists&&globalThis.__armoniaPhotoExists(front))return Ka(`/store/images/${front}.webp`);if(globalThis.__armoniaPhotoExists&&globalThis.__armoniaPhotoExists(stem))return Ka(`/store/images/${stem}.webp`)}return _y}',
+    replace: 'Or=(s,y)=>{var f,m,e;const live=(m=globalThis.__armoniaPhotoFor)==null?void 0:m.call(globalThis,s,y);if(live)return Ka(live);if(globalThis.__armoniaLiveHasProduct&&globalThis.__armoniaLiveHasProduct(s.id))return _y;if((f=s.images)!=null&&f[y])return Ka(s.images[y]);const slug=(e=globalThis.__armoniaColourSlug)==null?void 0:e.call(globalThis,y);if(slug){const stem=`${s.type}-${slug}`;const front=s.type==="windbreaker"?`windbreaker-front-${slug}`:stem;if(globalThis.__armoniaPhotoExists&&globalThis.__armoniaPhotoExists(front))return Ka(`/store/images/${front}.webp`);if(globalThis.__armoniaPhotoExists&&globalThis.__armoniaPhotoExists(stem))return Ka(`/store/images/${stem}.webp`)}return _y}',
   },
   {
     // The hero photo had the same disease, plus one more lie: its alt text
@@ -516,12 +721,66 @@ const PATCHES = [
     // them would produce "/store/store/images/".
     name: 'hero photo resolution',
     find: 'yg=s=>{var h,f,m;const y=`/store/images/cap-hero-${s}.webp`;return((f=(h=globalThis.__ARMONIA_CONFIG__)==null?void 0:h.assets)==null?void 0:f[y])||(["sky","ink","ivory","orange"].includes(s)?Ka(y):((m=At==null?void 0:At.images)==null?void 0:m[s])||Ka("/store/images/cap-hero-sky.webp"))}',
-    replace: 'yg=s=>{var h,f,m,e;const photo=(h=globalThis.__armoniaPhotoFor)==null?void 0:h.call(globalThis,At,s);if(photo)return Ka(photo);const slug=(f=globalThis.__armoniaColourSlug)==null?void 0:f.call(globalThis,s);if(slug&&globalThis.__armoniaPhotoExists){for(const stem of [`cap-hero-${slug}`,`cap-${slug}`]){if(globalThis.__armoniaPhotoExists(stem))return Ka(`/store/images/${stem}.webp`)}}void m;void e;return _y}',
+    replace: 'yg=s=>({"Black":"/store/images/cap-hero-ink.webp","Navy Blue":"/store/images/cap-hero-navy-illustration.png","Burgundy Maroon":"/store/images/cap-hero-maroon-illustration.png"})[s]||"/store/images/cap-hero-ink.webp"',
+  },
+  {
+    name: 'keep the frozen hero asset independent of live mockups',
+    find: '"data-edit-image":"hero","data-edit-color":h,"data-asset-path":',
+    replace: '"data-edit-image":"hero","data-edit-color":h,"data-asset-path":',
+  },
+  {
+    name: 'hero swatch labels name the featured product',
+    find: 'Show cap in ${Jt[K].name}',
+    replace: 'Show ${At.name} in ${Jt[K].name}',
   },
   {
     name: 'hero alt text names the real product',
     find: 'Sky-inspired Armonia Connect Signature Cap in ${Jt[h].name} with gold embroidery',
     replace: '${At.name} in ${Jt[h].name}',
+  },
+  {
+    name: 'apparel gallery supports matching back views',
+    find: 'de==="back"&&s.type==="windbreaker"?u.jsx("img",{key:`${s.id}-${A}-back`,className:"product-photo product-photo-windbreaker",src:Ka(s.backImages?s.backImages[A]:`/store/images/windbreaker-back-${A}.webp`),alt:`${s.name} back view`,width:"850",height:"850"})',
+    replace: '["back","side"].includes(de)&&["tee","hoodie","windbreaker"].includes(s.type)?u.jsx("img",{key:`${s.id}-${A}-${de}`,className:`product-photo product-photo-${s.type}`,"data-photo-product":s.id,"data-photo-colour":A,"data-photo-side":de,"data-photo-live":/^https?:/i.test(globalThis.__armoniaPhotoFor?.(s,A,de)||"")?"true":void 0,src:Ka(globalThis.__armoniaPhotoFor?.(s,A,de)||globalThis.__armoniaPhotoPlaceholder),alt:`${s.name} in ${Jt[A].name}, ${de} view`,width:"850",height:"850"})',
+  },
+  {
+    name: 'apparel back thumbnail',
+    find: 's.type==="windbreaker"&&u.jsx("button",{"aria-label":"Back product view",onClick:()=>xe("back"),className:de==="back"?"active":"",children:u.jsx("img",{src:Ka(s.backImages?s.backImages[A]:`/store/images/windbreaker-back-${A}.webp`),alt:"Back view"})})',
+    replace: '["tee","hoodie","windbreaker"].includes(s.type)&&(s.type==="windbreaker"?["back"]:["back","side"]).map(view=>u.jsx("button",{"aria-label":`${view==="back"?"Back":"Side"} product view`,onClick:()=>xe(view),className:de===view?"active":"",children:u.jsx("img",{"data-photo-product":s.id,"data-photo-colour":A,"data-photo-side":view,"data-photo-live":/^https?:/i.test(globalThis.__armoniaPhotoFor?.(s,A,view)||"")?"true":void 0,src:Ka(globalThis.__armoniaPhotoFor?.(s,A,view)||globalThis.__armoniaPhotoPlaceholder),alt:`${view} view`})},view))',
+  },
+  {
+    name: 'format cents consistently',
+    find: 'Fe=s=>new Intl.NumberFormat("en-US",{style:"currency",currency:Zn,minimumFractionDigits:0,maximumFractionDigits:2}).format(s)',
+    replace: 'Fe=s=>new Intl.NumberFormat("en-US",{style:"currency",currency:Zn,minimumFractionDigits:Number.isInteger(s)?0:2,maximumFractionDigits:2}).format(s)',
+  },
+  {
+    name: 'show starting price for variants',
+    find: 'className:"product-price",children:Fe(s.price)',
+    replace: 'className:"product-price",children:(globalThis.__armoniaHasVariantPrices?.(s)?"From ":"")+Fe(s.price)',
+  },
+  {
+    name: 'show selected size price in product modal',
+    find: 'className:"modal-price",children:[Fe(s.price)," ",u.jsx("span",{children:Zn})]',
+    replace: 'className:"modal-price",children:[Fe((globalThis.__armoniaVariantPrice?.(s,A,w)??Math.round(s.price*100))/100)," ",u.jsx("span",{children:Zn})]',
+  },
+  {
+    name: 'apparel gallery label',
+    find: 's.type==="windbreaker"?"TWO-SIDED VIEW · FRONT & BACK":"THE LITTLE DETAILS MAKE IT."',
+    replace: '["tee","hoodie","windbreaker"].includes(s.type)?!globalThis.__armoniaPhotoFor?.(s,A,["back","side"].includes(de)?de:"front")?`${de.toUpperCase()} VIEW NOT AVAILABLE`:"PRODUCT VIEW":"THE LITTLE DETAILS MAKE IT."',
+  },
+  {
+    // Let the runtime correct a stale mockup.
+    //
+    // The page is built from store/catalog.json, which is generated. Once a
+    // Printful sync has run, a product's real mockups live in the database —
+    // and those are the pictures of the thing the owner actually designed. They
+    // are CDN URLs minted by Printful, so a build can never contain them. The
+    // <img> now says which product and colour it is showing, so the runtime can
+    // swap in the server's photo when it differs instead of guessing from the
+    // src attribute.
+    name: 'product photos are identifiable to the runtime',
+    find: '"data-editor-product":s.id,"data-edit-color":y,src:Or(s,y)',
+    replace: '"data-editor-product":s.id,"data-edit-color":y,"data-photo-product":s.id,"data-photo-colour":y,"data-photo-live":/^https?:/i.test(Or(s,y))?"true":void 0,src:Or(s,y)',
   },
 ];
 
@@ -559,6 +818,7 @@ function patchAppCode(code) {
  */
 const BRIDGE_HOOK = `
 /* ── Armonia live-store bridge (injected by store/build-store.mjs) ───────── */
+globalThis.__armoniaPhotoPlaceholder = _y;
 globalThis.ArmoniaBridge = {
   React: B,
   jsx: u.jsx,
@@ -594,14 +854,14 @@ async function renderPages() {
       body: `
       <div class="grid">
         <div class="card"><h3 style="margin-top:0">Ships from the US</h3><p style="margin:0">Packed in 2–4 business days, with tracking by email the moment it leaves.</p></div>
-        <div class="card"><h3 style="margin-top:0">Free over $75</h3><p style="margin:0">$6 flat standard shipping. Free on orders of $75 or more.</p></div>
+        <div class="card"><h3 style="margin-top:0">Calculated shipping</h3><p style="margin:0">Shipping is calculated at checkout based on your items and address.</p></div>
         <div class="card"><h3 style="margin-top:0">30-day returns</h3><p style="margin:0">Returns land at our US fulfilment partner, never overseas. Refunded within 5 business days of arrival.</p></div>
       </div>
 
       <div class="rule">${'<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M50 0C50 33 67 50 100 50C67 50 50 67 50 100C50 67 33 50 0 50C33 50 50 33 50 0Z"/></svg>'}<i></i></div>
 
       <h2>Shipping</h2>
-      <p>Orders are packed and handed to the carrier within 2–4 business days. Standard shipping within the United States is <strong>$6</strong>, and free on orders of <strong>$75</strong> or more. Delivery after dispatch is typically 3–6 business days.</p>
+      <p>Shipping within the United States is calculated at checkout using the items in your order and your delivery address.</p>
       <p>You’ll get a confirmation as soon as you order and a tracking link as soon as your parcel is on its way. We ship within the United States only for now.</p>
 
       <h2 id="returns">Returns &amp; exchanges</h2>
@@ -745,10 +1005,12 @@ function renderPage(config, { licenses } = {}) {
 <link rel="preload" as="font" type="font/ttf" href="/store/fonts/Manrope-500.ttf" crossorigin>
 <link rel="stylesheet" href="/store/fonts.css">
 <link rel="stylesheet" href="/store/base.css">
+<link rel="stylesheet" href="/store/visuals.css">
 <script>globalThis.__ARMONIA_SELF_CONTAINED__=true;globalThis.__ARMONIA_FRAME__=false;globalThis.__ARMONIA_SELECT__=false;globalThis.__ARMONIA_DISABLE_EDITOR__=true;</script>
 <script type="application/json" id="armonia-config">${json(config)}</script>
 </head>
 <body ${attrString}>
+<nav class="suite-ribbon" aria-label="Explore Armonia Connect"><span>Explore Armonia Connect</span><a href="/course/">Course login <span aria-hidden="true">↗</span></a><a href="/">Home <span aria-hidden="true">↗</span></a></nav>
 <div id="root"></div>
 <noscript>
   <div style="padding:48px 24px;font-family:Georgia,serif;background:#f6f3eb;color:#142529;text-align:center">
@@ -757,6 +1019,8 @@ function renderPage(config, { licenses } = {}) {
     <p>Prefer email? Write to <a href="mailto:maestro.armoniaconnect@gmail.com">maestro.armoniaconnect@gmail.com</a> and we will sort you out.</p>
   </div>
 </noscript>
+<script defer src="/store/views.js"></script>
+<script defer src="/store/photo-cutout.js"></script>
 <script type="module" src="/store/live.js"></script>
 <script type="module" src="/store/frontend.js"></script>
 ${licenses ? `<script type="application/json" id="open-source-licenses">${licenses}</script>` : ''}
@@ -764,8 +1028,6 @@ ${licenses ? `<script type="application/json" id="open-source-licenses">${licens
 </html>
 `;
 }
-
-/* ────────────────────────── the photo manifest ──────────────────────────── */
 
 /**
  * Append `window.__ARMONIA_PHOTOS` to the runtime.
@@ -854,6 +1116,18 @@ async function main() {
     OUT.catalog,
     `${JSON.stringify(rebaseCatalogImages(applyProductState(applyProductOverrides(applySiteCopy(JSON.parse(fs.readFileSync(OUT.catalog, 'utf8')))))), null, 2)}\n`,
   );
+
+  /* Live-photo styling. Appended here rather than in extractExport() because
+     that only runs with --export: the CSS was being generated on a code path a
+     normal build never takes, so the rule silently never reached the browser.
+     Appending (not replacing) keeps the Studio export's own rules intact. */
+  // Strip any previously appended block first, so a changed block actually
+  // replaces the old one. The first version only appended when nothing was
+  // there, which made the rule idempotent and therefore impossible to update —
+  // adding "armonia-lights" to it silently did nothing.
+  const APPENDED_START = '\n\n/* ══════════ appended by build-store.mjs ══════════ */';
+  const stylesheet = fs.readFileSync(OUT.css, 'utf8').split(APPENDED_START)[0];
+  write(OUT.css, stylesheet + APPENDED_START + '\n' + LIVE_PHOTO_CSS + '\n' + SEASON_CSS);
 
   write(OUT.page, renderPage(config, { licenses }));
   await renderPages();

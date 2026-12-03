@@ -12,6 +12,9 @@
 // clicked from email — everything else requires a valid admin token.
 
 import { requireAdmin } from '../../lib/requireAdmin.js';
+import { readStoreViews } from '../../lib/store/views.js';
+import { TRANSCRIPTION_KEY, validateTranscriptionConfig } from '../../lib/transcription-config.js';
+import { SALES_BUCKET, salesConfigured, isPieceId, newAssetPath, readPublicCatalog } from '../../lib/transcription-sales.js';
 import { supabase } from '../../lib/supabase.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { sendAdminVerificationEmail, sendGeneratedCodeEmail, sendGeneratedCodeBatchEmail } from '../../lib/email.js';
@@ -25,14 +28,18 @@ import { planCreation, applyCreation, loadManifest } from '../../lib/store/creat
 import { planReplace } from '../../lib/store/replace.js';
 import { applyReplace } from '../../lib/store/apply-replace.js';
 import { submitToSupplier, supplierStatus, cancelFulfilment } from '../../lib/store/fulfilment.js';
+import { deliveryStatesForOrders, deliveryAttention, sweepDeliveryJobs } from '../../lib/store/delivery-recovery.js';
+import { isLocalMode } from '../../lib/store/db.js';
 import { health as printfulHealth, cancelOrder as cancelSupplierOrder,
          listSyncProducts, suggestMapping, getWebhook, setWebhook, webhookUrl,
-         WEBHOOK_EVENTS, createSyncProduct } from '../../lib/suppliers/printful.js';
+         WEBHOOK_EVENTS, createSyncProduct, listProductTemplates, startTemplateMockup, getTemplateMockup } from '../../lib/suppliers/printful.js';
 import { health as printkkHealth } from '../../lib/suppliers/printkk.js';
 import { findOrderByNumber } from '../../lib/store/db.js';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { resolveColourName } from '../../lib/store/colour-names.js';
+import { findMockupPhotos, mergeMissingPhotos, matchPrintfulProduct, templateVariants, imagesForTask } from '../../lib/store/mockup-photos.js';
+import { storeMockup } from '../../lib/store/mockup-storage.js';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '6mb' } },
@@ -117,6 +124,90 @@ export default async function handler(req, res) {
   // ══════════════ Everything below requires a valid admin token ══════════════
   const admin = requireAdmin(req);
   if (admin.error) return res.status(admin.status).json({ error: admin.error });
+
+  if (route === 'store-views') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try { return res.status(200).json(await readStoreViews(supabase)); }
+    catch (err) { console.error('[store views]', err.message); return res.status(503).json({ error: 'Store view statistics are temporarily unavailable.' }); }
+  }
+
+  if (route === 'transcription-sales') {
+    if (req.method === 'GET') {
+      const products = await supabase.from('transcription_sale_products').select('*').order('updated_at',{ascending:false});
+      const fields = 'id,piece_title,customer_email,state,last_error,created_at,updated_at,resend_id,stripe_session_id';
+      const orders = await supabase.from('transcription_sale_orders').select(fields).order('created_at',{ascending:false}).limit(50);
+      const attention = await supabase.from('transcription_sale_orders').select(fields).in('state',['sending','review']).order('updated_at',{ascending:true}).limit(100);
+      const pending = await supabase.from('transcription_sale_orders').select(fields).eq('state','awaiting_payment').order('created_at',{ascending:true}).limit(100);
+      if (products.error || orders.error || attention.error || pending.error) return res.status(503).json({error:'Sales storage is not ready. Apply the transcription sales schema first.'});
+      return res.status(200).json({products:products.data || [],orders:orders.data || [],attention:attention.data || [],pending:pending.data || [],checkoutEnabled:salesConfigured(),reconciliationEnabled:process.env.TRANSCRIPTION_RECONCILE_ENABLED === 'true'});
+    }
+    if (req.method === 'PUT') {
+      const {pieceId,priceCents,assetPath,enabled} = req.body || {};
+      if (!isPieceId(pieceId) || !Number.isInteger(priceCents) || priceCents < 50 || priceCents > 1000000 || typeof enabled !== 'boolean' || typeof assetPath !== 'string' || !new RegExp(`^${pieceId}/[0-9a-f-]{36}\\.pdf$`,'i').test(assetPath)) return res.status(400).json({error:'Provide a valid product, price, and uploaded PDF.'});
+      try {
+        const catalog = await readPublicCatalog(supabase);
+        if (!catalog?.pieces.some(p => p.id === pieceId && p.sample === false)) return res.status(400).json({error:'Save this real product in the suite before setting up sales.'});
+        const bucket = await supabase.storage.getBucket(SALES_BUCKET);
+        if (bucket.error || !bucket.data || bucket.data.public) return res.status(503).json({error:'Private sales storage is not ready.'});
+        const file = await supabase.storage.from(SALES_BUCKET).download(assetPath);
+        if (file.error || !file.data) return res.status(400).json({error:'Uploaded PDF not found.'});
+        const data = Buffer.from(await file.data.arrayBuffer());
+        if (data.length > 3*1024*1024 || data.subarray(0,5).toString() !== '%PDF-') return res.status(400).json({error:'The score must be a PDF under 3 MB.'});
+        const saved = await supabase.from('transcription_sale_products').upsert({piece_id:pieceId,price_cents:priceCents,asset_path:assetPath,enabled,updated_at:new Date().toISOString()});
+        if (saved.error) throw saved.error;
+        return res.status(200).json({ok:true});
+      } catch(err) { console.error('[transcription] save sale product failed',err.message); return res.status(500).json({error:'Could not save product sales settings.'}); }
+    }
+    return res.status(405).json({error:'Method not allowed.'});
+  }
+  if (route === 'transcription-upload-pdf') {
+    if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed.'});
+    const {pieceId,pdfBase64} = req.body || {};
+    if (!isPieceId(pieceId) || typeof pdfBase64 !== 'string' || pdfBase64.length > 4300000) return res.status(400).json({error:'Choose a PDF under 3 MB.'});
+    try {
+      const catalog = await readPublicCatalog(supabase);
+      if (!catalog?.pieces.some(p=>p.id === pieceId && p.sample === false)) return res.status(400).json({error:'Save this real product in the suite first.'});
+      const bucket = await supabase.storage.getBucket(SALES_BUCKET);
+      if (bucket.error || !bucket.data || bucket.data.public) return res.status(503).json({error:'Private sales storage is not ready.'});
+      const buffer = Buffer.from(pdfBase64.split(',').pop(),'base64');
+      if (buffer.length > 3*1024*1024 || buffer.subarray(0,5).toString() !== '%PDF-') return res.status(400).json({error:'Choose a PDF under 3 MB.'});
+      const path = newAssetPath(pieceId);
+      const {error} = await supabase.storage.from(SALES_BUCKET).upload(path,buffer,{contentType:'application/pdf',upsert:false});
+      if (error) throw error;
+      return res.status(200).json({assetPath:path});
+    } catch(err) { console.error('[transcription] PDF upload failed',err.message); return res.status(500).json({error:'Could not upload PDF.'}); }
+  }
+
+  // Suite content is a single versioned document; reject stale writes so two
+  // admin sessions cannot silently overwrite one another.
+  if (route === 'transcription-content') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'GET') {
+      const { data, error } = await supabase.from('site_content').select('value,updated_at').eq('key', TRANSCRIPTION_KEY).maybeSingle();
+      if (error) return res.status(503).json({ error: 'Could not load suite content.' });
+      if (!data) return res.status(200).json({ config: null, revision: null });
+      try { const config = JSON.parse(data.value); if (validateTranscriptionConfig(config)) throw new Error('invalid'); return res.status(200).json({ config, revision: data.updated_at }); }
+      catch { return res.status(500).json({ error: 'Saved suite content is invalid. It was not changed.' }); }
+    }
+    if (req.method === 'PUT') {
+      const { config, revision } = req.body || {};
+      const problem = validateTranscriptionConfig(config);
+      if (problem) return res.status(400).json({ error: problem });
+      if (revision !== null && (typeof revision !== 'string' || !revision)) return res.status(400).json({ error: 'Missing content revision. Reload before saving.' });
+      const value = JSON.stringify(config), updated_at = new Date(Math.max(Date.now(), revision ? (Date.parse(revision) || 0) + 1 : 0)).toISOString();
+      if (revision === null) {
+        const { data, error } = await supabase.from('site_content').insert({ key: TRANSCRIPTION_KEY, value, updated_at }).select('updated_at').maybeSingle();
+        if (error) { if (error.code === '23505') return res.status(409).json({ error: 'Suite content changed elsewhere. Reload before saving.' }); return res.status(500).json({ error: 'Could not save suite content.' }); }
+        return res.status(200).json({ ok: true, revision: data.updated_at });
+      }
+      const { data, error } = await supabase.from('site_content').update({ value, updated_at }).eq('key', TRANSCRIPTION_KEY).eq('updated_at', revision).select('updated_at').maybeSingle();
+      if (error) return res.status(500).json({ error: 'Could not save suite content.' });
+      if (!data) return res.status(409).json({ error: 'Suite content changed elsewhere. Reload before saving.' });
+      return res.status(200).json({ ok: true, revision: data.updated_at });
+    }
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
 
   // ── /api/admin/account ──
   if (route === 'account') {
@@ -379,6 +470,23 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Read-only global queue health; never retries or changes a supplier order.
+  if (route === 'store-delivery-status') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
+    if (isLocalMode()) return res.status(503).json({ error: 'Delivery monitoring is unavailable in local mode.' });
+    try { return res.status(200).json(await deliveryAttention()); }
+    catch (err) { console.error('[admin] delivery monitoring failed', err.message); return res.status(503).json({ error: 'Delivery monitoring is unavailable.' }); }
+  }
+
+  // Explicit operator action, protected by admin authentication. The worker
+  // will only process claimable jobs, never resend a job in review.
+  if (route === 'store-delivery-sweep') {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+    if (isLocalMode()) return res.status(503).json({ error: 'Delivery recovery is unavailable in local mode.' });
+    try { return res.status(200).json(await sweepDeliveryJobs()); }
+    catch (err) { console.error('[admin] delivery sweep failed', err.message); return res.status(503).json({ error: 'Delivery sweep failed. Refresh the queue and investigate; do not resend orders manually.' }); }
+  }
+
   // ── /api/admin/store-orders ──
   // The store's order book: every paid order, newest first, with the numbers
   // that matter for fulfilment (what to pack, where to send it, what was paid).
@@ -386,7 +494,9 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       try {
         const orders = await listStoreOrders({ limit: Math.min(500, Number(req.query.limit) || 200) });
-        return res.status(200).json({ orders });
+        const managed = orders.filter(order => order.recovery_managed).map(order => order.id);
+        const jobs = managed.length && !isLocalMode() ? await deliveryStatesForOrders(managed) : [];
+        return res.status(200).json({ orders: orders.map(order => ({...order, delivery_jobs: jobs.filter(job => job.order_id === order.id)})) });
       } catch (err) {
         console.error('Store orders fetch error:', err);
         return res.status(500).json({ error: 'Could not load store orders.' });
@@ -520,10 +630,18 @@ export default async function handler(req, res) {
         const images = {};
         for (const [color, path] of Object.entries(body.images)) {
           if (!path) continue;
-          if (!/^\/store\/images\/[A-Za-z0-9._-]+$/.test(String(path))) {
-            return fail(`Image for "${color}" must be a path under /store/images/.`);
+          const value = String(path);
+          // Three legitimate sources: a file in this repo, a Printful mockup on
+          // their CDN, and a photo uploaded to our own storage bucket. The old
+          // check allowed only the first, so an uploaded photo — and every
+          // synced mockup — was rejected with "must be a path under
+          // /store/images/". The storefront needs https for Stripe anyway.
+          const localPath = /^\/store\/images\/[A-Za-z0-9._-]+$/.test(value);
+          const remote = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._\/-]*[A-Za-z0-9]$/.test(value);
+          if (!localPath && !remote) {
+            return fail(`Image for "${color}" must be a path under /store/images/ or an https URL.`);
           }
-          images[color] = String(path);
+          images[color] = value;
         }
         patch.images = images;
       }
@@ -849,15 +967,47 @@ export default async function handler(req, res) {
           if (item.changes.colors) patch.colors = item.changes.colors.to;
           if (item.changes.sizes) patch.sizes = item.changes.sizes.to;
           if (item.changes.supplier) patch.supplier = 'printful';
-          if (item.images && Object.keys(item.images).length) {
-            // Merge rather than replace: a colour Printful gave us no mockup for
-            // keeps whatever artwork is already on the storefront.
-            patch.images = { ...(current?.images || {}), ...item.images };
+          // This loop used to live in a branch that also guarded a stray
+          // `continue`, which meant a product whose only change was a new
+          // Printful mockup was skipped entirely — the images were fetched,
+          // then thrown away before the patch was written. Check the images
+          // independently of the colour/size changes.
+          // The supplier map is what makes an order placeable. It is derived
+          // from Printful's own variant ids during the sync, so it cannot be a
+          // guess — but it is still merged, so an id someone deliberately
+          // remapped in the admin is never clobbered by a routine sync.
+          if (item.supplierVariants && Object.keys(item.supplierVariants).length) {
+            patch.supplier_variants = { ...(current?.supplier_variants || {}), ...item.supplierVariants };
+            patch.supplier = 'printful';
           }
+          if (item.images && Object.keys(item.images).length) {
+            // Never overwrite an owner-supplied photo merely because the
+            // supplier also returned a preview; nor delete an existing URL
+            // based on its host. Sync only fills genuinely empty slots.
+            const { images, added } = mergeMissingPhotos(current?.images, item.images);
+            if (added) patch.images = images;
+          }
+          // SORT ORDER IS DELIBERATELY NOT TOUCHED. It used to be written from
+          // the loop index, so every sync silently reshuffled the shop into
+          // Printful's listing order and undid whatever the owner had arranged.
           if (!Object.keys(patch).length) { skipped.push(item.id); continue; }
           void current;
           await updateProduct(item.id, patch);
-          applied.push({ id: item.id, action: 'updated', keys: Object.keys(patch) });
+          applied.push({
+            id: item.id,
+            action: 'updated',
+            keys: Object.keys(patch),
+            // Report how many mockups landed. "The sync ran but the photos did
+            // not change" has two very different causes — Printful gave us no
+            // preview, or we failed to store the ones it gave — and without
+            // this count both look identical from the outside.
+            photos: patch.images ? Object.keys(patch.images).length : 0,
+            photosFromPrintful: Object.keys(item.images || {}).length,
+            // How many of this product's colour/size combinations Printful can
+            // actually be asked to ship. Zero means the shop can take money and
+            // not fulfil, which is worth seeing in the sync result.
+            variantsMapped: patch.supplier_variants ? Object.keys(patch.supplier_variants).length : 0,
+          });
         } catch (err) {
           failures.push({ id: item.id, error: err.message });
         }
@@ -978,6 +1128,87 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
+  // Template-backed mockups retain the design saved in Printful. Rendering is
+  // asynchronous; a signed handle binds the task, product and variant mapping.
+  // Nothing is saved to the storefront until the owner approves an image.
+  if (route === 'store-mockups') {
+    if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+    try {
+      const body = req.body || {};
+      if (req.method === 'POST' && (body.action === 'poll' || body.action === 'save')) {
+        let handle;
+        try { handle = jwt.verify(String(body.handle || ''), process.env.SESSION_SECRET, { algorithms: ['HS256'], audience: 'mockup-review' }); }
+        catch { return res.status(400).json({ error: 'This photo task expired or is invalid. Start it again.' }); }
+        const task = await getTemplateMockup(handle.taskKey);
+        if (task.status === 'failed') return res.status(502).json({ error: 'Printful could not render this template. No photos were changed.' });
+        if (body.action === 'poll') return res.status(200).json({ status: task.status, images: task.status === 'completed' ? imagesForTask(task, handle.variants) : {} });
+        if (task.status !== 'completed') return res.status(409).json({ error: 'The Printful task is not finished.' });
+        const colour = String(body.colour || '');
+        const result = imagesForTask(task, handle.variants)[colour];
+        if (!result) return res.status(400).json({ error: 'That colour was not part of this task.' });
+        const row = (await listProducts()).find((r) => r.id === handle.productId);
+        if (!row || !(row.colors || []).includes(colour)) return res.status(409).json({ error: 'That product or colour no longer exists.' });
+        if ((row.images || {})[colour] && body.replace !== true) return res.status(409).json({ error: 'That colour already has a photo. Confirm replacement before saving.' });
+        const permanentUrl = await storeMockup(result.url, supabase.storage);
+        // Read the latest map again after the download, preserving unrelated
+        // photos. If another owner changed this colour, require another review.
+        const latest = (await listProducts()).find((r) => r.id === handle.productId);
+        if (!latest || !(latest.colors || []).includes(colour) || (latest.images || {})[colour] !== (row.images || {})[colour]) return res.status(409).json({ error: 'The photo changed while saving. Refresh and review again.' });
+        await updateProduct(handle.productId, { images: { ...(latest.images || {}), [colour]: permanentUrl } });
+        clearCatalogCache();
+        return res.status(200).json({ ok: true, colour, url: permanentUrl });
+      }
+      const [printfulProducts, rows] = await Promise.all([listSyncProducts(), listProducts()]);
+      const products = findMockupPhotos(printfulProducts, rows);
+      if (req.method === 'GET') {
+        let templates = [], templatesError = null;
+        try {
+          const all = await listProductTemplates();
+          templates = all.map((t) => ({ id: t.id, product_id: t.product_id, title: t.title, available_variant_ids: t.available_variant_ids }));
+        } catch (err) { templatesError = `Could not read Printful templates: ${err.message}`; }
+        for (const p of products) {
+          const row = rows.find((r) => r.id === p.id);
+          const pf = matchPrintfulProduct(printfulProducts, row);
+          p.templates = templates.map((t) => ({ id: t.id, title: t.title, colours: Object.keys(templateVariants(row, pf, t)) })).filter((t) => t.colours.length);
+        }
+        return res.status(200).json({ ok: true, products, templatesError });
+      }
+      const productId = String(body.productId || '').trim();
+      const product = products.find((p) => p.id === productId);
+      if (!product) return res.status(404).json({ error: 'Product not found.' });
+      if (body.action === 'start') {
+        if (productId === 'hat-embroidered') return res.status(409).json({ error: 'Hat artwork is frozen; mockups cannot be regenerated.' });
+        const row = rows.find((r) => r.id === productId);
+        const pf = matchPrintfulProduct(printfulProducts, row);
+        if (!pf) return res.status(409).json({ error: 'Could not uniquely match this store product to Printful.' });
+        const templates = await listProductTemplates();
+        const template = templates.find((t) => String(t.id) === String(body.templateId));
+        if (!template) return res.status(400).json({ error: 'Choose a saved Printful product template.' });
+        const variants = templateVariants(row, pf, template);
+        if (!Object.keys(variants).length) return res.status(409).json({ error: 'That template has no matching product variants.' });
+        const taskKey = await startTemplateMockup(template.product_id, template.id, Object.values(variants));
+        const handle = jwt.sign({ taskKey, productId, variants }, process.env.SESSION_SECRET, { algorithm: 'HS256', audience: 'mockup-review', expiresIn: '30m' });
+        return res.status(200).json({ ok: true, handle, colours: Object.keys(variants) });
+      }
+      if (body.action !== 'import') {
+        return res.status(409).json({ error: 'Automatic rendering is unavailable until the original Printful design placements can be verified. No photos were changed.' });
+      }
+      if (!product.matched) return res.status(409).json({ error: 'Could not uniquely match this product to Printful. No photos were changed.' });
+      const additions = product.importable;
+      if (!Object.keys(additions).length) return res.status(200).json({ generated: 0, message: 'No unambiguous existing Printful photos are available to import.', failures: [] });
+      // Re-read just before writing so normal edits are not overwritten. This
+      // is a merge, not a destructive replacement of the image map.
+      const latest = (await listProducts()).find((r) => r.id === productId);
+      if (!latest) return res.status(404).json({ error: 'Product no longer exists.' });
+      const { images, added } = mergeMissingPhotos(latest.images, additions, latest.colors || []);
+      if (added) { await updateProduct(productId, { images }); clearCatalogCache(); }
+      return res.status(200).json({ generated: added, failures: [], message: `${added} existing Printful photo(s) imported. Review them on the storefront.` });
+    } catch (err) {
+      console.error('Store mockup read/import error:', err);
+      return res.status(502).json({ error: `Could not read or import Printful photos: ${err.message}` });
+    }
+  }
+
   // ── /api/admin/store-fulfilment ──
   // The supplier integration's control panel: is it configured, and can a
   // stuck order be pushed through by hand. The automatic path runs from the
@@ -1053,6 +1284,7 @@ export default async function handler(req, res) {
       try {
         const order = await findOrderByNumber(String(orderNumber).trim());
         if (!order) return res.status(404).json({ error: 'That order number is not in the order book.' });
+        if (order.recovery_managed) return res.status(409).json({ error: 'This order uses protected delivery recovery. Check its delivery status and verify the supplier before taking action; do not submit it again from here.' });
         const result = await submitToSupplier(order);
         if (!result.ok) return res.status(400).json({ error: result.reason || result.error || 'Could not submit that order.' });
         return res.status(200).json({ ok: true, supplierOrderId: result.id, status: result.status, skipped: Boolean(result.skipped) });

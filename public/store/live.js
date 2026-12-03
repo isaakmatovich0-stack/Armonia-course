@@ -63,8 +63,8 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5 5L20 6.5"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>',
 };
-// The brand's four-point spark, used where the bundle uses its own icon.
-const SPARK = '<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M50 0C50 33 67 50 100 50C67 50 50 67 50 100C50 67 33 50 0 50C33 50 50 33 50 0Z"/></svg>';
+// Use the existing brand emblem in empty states too.
+const BRAND_MARK = '<img src="/store/images/brand-logo.webp" alt="" aria-hidden="true">';
 const svg = (name) => el('span', { class: 'store-icon', html: ICON[name] });
 
 /**
@@ -171,17 +171,13 @@ function bagTotals() {
   const subtotal = bag.subtotalCents || 0;
   const discount = bag.discountCents || 0;
   const shipping = bag.shippingCents || 0;
-  const threshold = bag.freeShippingThresholdCents || (state.shipping && state.shipping.freeShippingThresholdCents) || 7500;
   return {
     subtotal,
     discount,
     shipping,
     total: bag.totalCents != null ? bag.totalCents : Math.max(0, subtotal - discount + shipping),
-    threshold,
-    remaining: Math.max(0, threshold - subtotal),
     promo: bag.promo || null,
     count: bag.count || 0,
-    freeShipping: shipping === 0 && (bag.lines || []).length > 0,
   };
 }
 
@@ -373,6 +369,66 @@ function mountBag(host, { onClose, onShop }) {
   let removed = null;
   let error = '';
   let checkoutError = '';
+  let paidSessionId = null;
+  let address = { name: '', line1: '', line2: '', city: '', state: '', postal_code: '' };
+  let shippingQuote = null;
+  let quoteBagSnapshot = '';
+  let quoteTimer = null;
+  let quoteVersion = 0;
+  let quoteLoading = false;
+  let quoteError = '';
+  let closed = false;
+  const bagSnapshot = () => JSON.stringify({ lines: (state.bag?.lines || []).map(({ productId, colorName, color, size, quantity, unitPriceCents }) => ({ productId, colorName, color, size, quantity, unitPriceCents })), discount: state.bag?.discountCents || 0 });
+  let observedBag = bagSnapshot();
+  const addressComplete = () => Boolean(address.name.trim() && address.line1.trim() && address.city.trim() && /^[A-Za-z]{2}$/.test(address.state.trim()) && /^\d{5}(-\d{4})?$/.test(address.postal_code.trim()));
+
+  function cancelQuote() {
+    clearTimeout(quoteTimer); quoteTimer = null; quoteVersion++; quoteLoading = false;
+  }
+
+  // Refresh only the quote-related controls; replacing the form while a person
+  // is typing would lose focus, selection and browser autofill state.
+  function syncQuoteUI() {
+    if (closed || step !== 'checkout') return;
+    const result = view.panel.querySelector('.store-quote-result');
+    const status = view.panel.querySelector('.store-quote-status');
+    const retry = view.panel.querySelector('.store-quote-retry');
+    const totalLabel = view.panel.querySelector('.store-total-label');
+    const totalValue = view.panel.querySelector('.store-total-value');
+    const pay = view.panel.querySelector('.checkout-pay');
+    const waiting = quoteLoading ? 'Calculating shipping…' : quoteError ? 'Unavailable' : 'Enter delivery address';
+    if (result) result.textContent = shippingQuote ? money(shippingQuote.amountCents) : waiting;
+    if (status) status.textContent = quoteError || (quoteLoading ? 'Calculating shipping for your address…' : shippingQuote ? 'Shipping calculated for this address.' : 'Shipping will be calculated automatically when your address is complete.');
+    if (retry) retry.hidden = !quoteError;
+    if (totalLabel) totalLabel.textContent = shippingQuote ? 'Total' : 'Subtotal after discounts';
+    if (totalValue) totalValue.textContent = money(bagTotals().total + (shippingQuote?.amountCents || 0));
+    if (pay) {
+      pay.disabled = busy || quoteLoading || !shippingQuote || !bagLines().length;
+      pay.textContent = paidSessionId ? 'Place a separate new order' : shippingQuote ? `Continue to payment · ${money(bagTotals().total + shippingQuote.amountCents)}` : quoteLoading ? 'Calculating shipping…' : 'Enter address to continue';
+    }
+  }
+
+  function scheduleQuote({ resetPaid = true, immediate = false } = {}) {
+    cancelQuote(); shippingQuote = null; quoteBagSnapshot = ''; quoteError = '';
+    if (resetPaid) paidSessionId = null;
+    if (closed || step !== 'checkout' || !addressComplete() || !bagLines().length) { syncQuoteUI(); return; }
+    const version = quoteVersion, capturedAddress = { ...address }, capturedBag = bagSnapshot();
+    quoteLoading = true; syncQuoteUI();
+    quoteTimer = setTimeout(async () => {
+      quoteTimer = null;
+      try {
+        const quote = await api('/shipping-quote', { method: 'POST', body: JSON.stringify({ address: capturedAddress }) });
+        if (version !== quoteVersion || closed || step !== 'checkout' || JSON.stringify(capturedAddress) !== JSON.stringify(address) || capturedBag !== bagSnapshot()) return;
+        if (!Number.isSafeInteger(quote.amountCents) || quote.amountCents < 0 || !/^[a-f0-9]{64}$/i.test(quote.fingerprint || '')) throw new Error('Shipping could not be calculated. Please try again.');
+        shippingQuote = quote; quoteBagSnapshot = capturedBag;
+      } catch (err) {
+        if (version !== quoteVersion || closed || step !== 'checkout' || capturedBag !== bagSnapshot()) return;
+        quoteError = err.message || 'Shipping could not be calculated. Please try again.';
+      } finally {
+        if (version === quoteVersion && !closed && step === 'checkout') { quoteLoading = false; syncQuoteUI(); }
+      }
+    }, immediate ? 0 : 600);
+  }
 
   const view = overlay('cart-modal store-bag-panel', close, { labelledBy: 'bag-title' });
   host.appendChild(view.root);
@@ -383,15 +439,23 @@ function mountBag(host, { onClose, onShop }) {
   })();
 
   function close() {
+    closed = true; cancelQuote();
     off();
     view.cleanup();
     onClose();
   }
 
   function render() {
+    if (closed) return;
+    const active = view.panel.contains(document.activeElement) && document.activeElement.matches('input[name]') ? document.activeElement : null;
+    const focusedName = active?.name;
+    const selectionStart = active?.selectionStart, selectionEnd = active?.selectionEnd;
     view.panel.textContent = '';
     const lines = bagLines();
     const totals = bagTotals();
+    const currentBag = bagSnapshot();
+    if (currentBag !== observedBag) { observedBag = currentBag; if (step === 'checkout') scheduleQuote(); }
+    if (shippingQuote && quoteBagSnapshot !== currentBag) { shippingQuote = null; paidSessionId = null; }
 
     view.panel.appendChild(
       el(
@@ -408,7 +472,7 @@ function mountBag(host, { onClose, onShop }) {
           el(
             'div',
             { class: 'empty-bag' },
-            el('span', { class: 'store-empty-mark', html: SPARK }),
+            el('span', { class: 'store-empty-mark', html: BRAND_MARK }),
             el('h3', {}, ['A little empty.', el('br', {}), 'A lot of possibility.']),
             el('p', {}, 'Your next everyday favorite is waiting.'),
             el('button', { class: 'button button-dark', onClick: () => { close(); onShop && onShop(); } }, ['Explore the collection ', svg('arrow')]),
@@ -418,7 +482,7 @@ function mountBag(host, { onClose, onShop }) {
       }
 
       const scroll = el('div', { class: 'store-bag-scroll' });
-      scroll.appendChild(shippingProgress(totals));
+      scroll.appendChild(el('p', { class: 'shipping-progress' }, 'Shipping is calculated for your items and destination at checkout.'));
       if (error) scroll.appendChild(el('p', { class: 'store-bag-error' }, error));
       scroll.appendChild(el('div', { class: 'cart-items' }, lines.map(renderLine)));
       if (removed) scroll.appendChild(renderUndo());
@@ -429,25 +493,11 @@ function mountBag(host, { onClose, onShop }) {
     }
 
     view.panel.appendChild(renderCheckout(lines, totals));
-  }
-
-  function shippingProgress(totals) {
-    return el(
-      'div',
-      { class: 'shipping-progress' },
-      el(
-        'div',
-        {},
-        el(
-          'span',
-          {},
-          totals.remaining > 0
-            ? ['You’re ', el('strong', {}, money(totals.remaining)), ' from free US shipping.']
-            : ['Nice! ', el('strong', {}, 'Free US shipping'), ' is yours.'],
-        ),
-      ),
-      el('div', { class: 'progress-track' }, el('span', { style: { width: `${Math.min(100, (totals.subtotal / totals.threshold) * 100)}%` } })),
-    );
+    syncQuoteUI();
+    if (focusedName) {
+      const replacement = view.panel.querySelector(`input[name="${focusedName}"]`);
+      if (replacement) { replacement.focus(); if (selectionStart != null && selectionEnd != null) replacement.setSelectionRange(selectionStart, selectionEnd); }
+    }
   }
 
   function renderLine(item) {
@@ -605,7 +655,7 @@ function mountBag(host, { onClose, onShop }) {
         'div',
         { class: 'store-sum-row' },
         el('span', {}, 'Shipping'),
-        el('span', {}, totals.shipping ? money(totals.shipping) : totals.freeShipping ? 'Free' : 'Calculated at checkout'),
+        el('span', {}, 'Calculated at checkout'),
       ),
       el(
         'button',
@@ -614,6 +664,7 @@ function mountBag(host, { onClose, onShop }) {
           onClick: () => {
             step = 'checkout';
             render();
+            if (addressComplete()) scheduleQuote();
             loadShipping().then(render);
           },
         },
@@ -626,74 +677,68 @@ function mountBag(host, { onClose, onShop }) {
 
   function renderCheckout(lines, totals) {
     const live = state.checkoutLive !== false;
-    return el(
-      'div',
-      { class: 'checkout-content' },
-      el('button', { class: 'back-to-bag text-link', onClick: () => { step = 'bag'; render(); } }, [svg('back'), ' Back to your bag']),
-      el(
-        'div',
-        { class: 'store-checkout-lead' },
-        el('h3', {}, live ? 'Secure checkout by Stripe.' : 'Checkout is almost ready.'),
-        el(
-          'p',
-          {},
-          live
-            ? 'You’ll finish on Stripe’s secure page — card, Apple Pay, or Google Pay. Shipping and sales tax are confirmed there before you’re charged, and your receipt and order updates arrive by email.'
-            : 'Payments aren’t switched on yet. Your bag, saved pieces and the catalog are live; orders will go through the moment Stripe is connected.',
-        ),
-      ),
-      el(
-        'div',
-        { class: 'checkout-order-summary store-checkout-summary' },
+    const fields = [
+      ['name', 'Full name', 'name', true], ['line1', 'Street address', 'address-line1', true],
+      ['line2', 'Apartment, suite, etc. (optional)', 'address-line2', false],
+      ['city', 'City', 'address-level2', true], ['state', 'State (two-letter code)', 'address-level1', true],
+      ['postal_code', 'ZIP code', 'postal-code', true],
+    ];
+    const form = el('form', { class: 'store-shipping-form', onSubmit: (event) => event.preventDefault() });
+    fields.forEach(([key, label, autocomplete, required]) => {
+      const updateAddress = (event) => {
+        if (address[key] === event.target.value) return;
+        address[key] = event.target.value;
+        scheduleQuote();
+      };
+      const input = el('input', {
+        type: 'text', name: key, value: address[key], autocomplete, required,
+        maxlength: key === 'state' ? '2' : key === 'postal_code' ? '10' : '100',
+        pattern: key === 'state' ? '[A-Za-z]{2}' : key === 'postal_code' ? '[0-9]{5}(-[0-9]{4})?' : null,
+        onInput: updateAddress, onChange: updateAddress,
+      });
+      form.appendChild(el('label', { style: { display: 'block', marginBottom: '12px' } }, label, input));
+    });
+    return el('div', { class: 'checkout-content' },
+      el('button', { class: 'back-to-bag text-link', onClick: () => { cancelQuote(); step = 'bag'; shippingQuote = null; paidSessionId = null; render(); } }, [svg('back'), ' Back to your bag']),
+      el('div', { class: 'store-checkout-lead' },
+        el('h3', {}, live ? 'Shipping address' : 'Checkout is almost ready.'),
+        el('p', {}, 'Enter your US delivery address. Shipping is calculated automatically when your address is complete. This is the address used for your order.')),
+      form,
+      el('p', { class: 'store-quote-status', role: 'status', 'aria-live': 'polite' }),
+      el('button', { type: 'button', class: 'store-quote-retry text-link', hidden: true,
+        onClick: () => { if (form.reportValidity()) scheduleQuote({ immediate: true }); },
+      }, 'Retry shipping calculation'),
+      el('div', { class: 'checkout-order-summary store-checkout-summary' },
         el('h3', {}, 'Your good things'),
-        lines.map((item) =>
-          el(
-            'div',
-            {},
-            el('span', {}, `${item.product.shortName || item.productId} × ${item.quantity} — ${colorName(item.color)} / ${item.size}`),
-            el('span', {}, money(item.line ? item.line.lineTotalCents : 0)),
-          ),
-        ),
+        lines.map((item) => el('div', {}, el('span', {}, `${item.product.shortName || item.productId} × ${item.quantity} — ${colorName(item.color)} / ${item.size}`), el('span', {}, money(item.line ? item.line.lineTotalCents : 0)))),
         el('div', {}, el('span', {}, 'Subtotal'), el('span', {}, money(totals.subtotal))),
         totals.discount > 0 ? el('div', {}, el('span', {}, 'Discount'), el('span', {}, `−${money(totals.discount)}`)) : null,
-        el('div', {}, el('span', {}, 'Standard US shipping'), el('span', {}, totals.shipping ? money(totals.shipping) : 'Free')),
-        el('div', { class: 'preview-total' }, el('strong', {}, 'Total'), el('strong', {}, money(totals.total))),
-        el('p', {}, (state.shipping && state.shipping.taxNote) || 'Sales tax is calculated at checkout based on your shipping address.'),
+        el('div', {}, el('span', {}, 'Standard shipping'), el('span', { class: 'store-quote-result' }, shippingQuote ? money(shippingQuote.amountCents) : 'Enter delivery address')),
+        el('div', { class: 'preview-total' }, el('strong', { class: 'store-total-label' }, shippingQuote ? 'Total' : 'Subtotal after discounts'), el('strong', { class: 'store-total-value' }, money(totals.total + (shippingQuote?.amountCents || 0)))),
       ),
-      checkoutError ? el('p', { class: 'store-checkout-error' }, checkoutError) : null,
-      el(
-        'button',
-        {
-          class: 'button button-dark checkout-pay',
-          disabled: busy || !lines.length,
-          onClick: async (event) => {
-            const button = event.currentTarget;
-            busy = true;
-            checkoutError = '';
-            button.disabled = true;
-            button.textContent = 'Opening secure checkout…';
-            try {
-              const payload = await api('/checkout', { method: 'POST', body: JSON.stringify({}) });
-              if (!payload.url) throw new Error('Checkout could not be started. Please try again.');
-              toast('Taking you to secure checkout…');
-              window.location.href = payload.url;
-            } catch (err) {
-              busy = false;
-              checkoutError = err.message;
-              render();
-            }
-          },
+      checkoutError ? el('p', { class: 'store-checkout-error' }, checkoutError, ' If you may have already paid, do not pay again; contact us so we can check.') : null,
+      el('button', {
+        type: 'button', class: 'button button-dark checkout-pay', disabled: busy || !shippingQuote || !lines.length,
+        onClick: async (event) => {
+          if (!shippingQuote || quoteLoading || quoteBagSnapshot !== bagSnapshot() || !addressComplete()) return;
+          const previous = paidSessionId;
+          if (previous && !window.confirm('Your earlier order was paid. This is a separate new order and will charge you again if you complete payment. Continue?')) return;
+          const button = event.currentTarget;
+          busy = true; checkoutError = ''; button.disabled = true; button.textContent = 'Opening secure checkout…';
+          form.querySelectorAll('input').forEach(input => { input.disabled = true; });
+          try {
+            const payload = await api('/checkout', { method: 'POST', body: JSON.stringify({ address, fingerprint: shippingQuote.fingerprint, ...(previous ? { restartAfterPaid: previous } : {}) }) });
+            if (!payload.url) throw new Error('Checkout could not be started. Please contact us before trying again.');
+            window.location.href = payload.url;
+          } catch (err) {
+            busy = false; checkoutError = err.message;
+            if (err.payload?.code === 'paid' && /^cs_[A-Za-z0-9_]+$/.test(err.payload.previousSessionId || '')) { paidSessionId = err.payload.previousSessionId; render(); }
+            else { paidSessionId = null; render(); scheduleQuote({ resetPaid: false }); }
+          }
         },
-        `Pay ${money(totals.total)}`,
-      ),
-      el('p', { class: 'checkout-privacy' }, 'Secure payment by Stripe · We never see or store your card details. US shipping only.'),
-      el('p', { class: 'checkout-privacy' }, [
-        'By continuing you agree to our ',
-        el('a', { href: '/terms.html', target: '_blank', rel: 'noopener' }, 'terms'),
-        ' and ',
-        el('a', { href: '/store/shipping#returns', target: '_blank', rel: 'noopener' }, 'returns policy'),
-        '.',
-      ]),
+      }, paidSessionId ? 'Place a separate new order' : shippingQuote ? `Continue to payment · ${money(totals.total + shippingQuote.amountCents)}` : 'Enter address to continue'),
+      el('p', { class: 'checkout-privacy' }, 'Secure payment by Stripe · US shipping only. To change the shipping address, return to this page before paying.'),
+      el('p', { class: 'checkout-privacy' }, ['By continuing you agree to our ', el('a', { href: '/terms.html', target: '_blank', rel: 'noopener' }, 'terms'), ' and ', el('a', { href: '/store/shipping#returns', target: '_blank', rel: 'noopener' }, 'returns policy'), '.']),
     );
   }
 
@@ -703,6 +748,7 @@ function mountBag(host, { onClose, onShop }) {
   loadShipping().then(() => render());
 
   return () => {
+    closed = true; cancelQuote();
     off();
     view.cleanup();
   };
@@ -721,9 +767,7 @@ const INFO = {
       el(
         'p',
         {},
-        `Orders are packed and shipped from the United States within 2–4 business days. Standard shipping is ${money((state.shipping && state.shipping.standardShippingCents) || 600)} and free on orders of ${money(
-          (state.shipping && state.shipping.freeShippingThresholdCents) || 7500,
-        )} or more. You’ll get a tracking link by email as soon as your parcel is on its way.`,
+        'US shipping is calculated at checkout based on your items and delivery address. You’ll get a tracking link by email as soon as your parcel is on its way.',
       ),
       el('h3', { id: 'returns' }, 'Returns'),
       el(
@@ -870,7 +914,7 @@ async function showOrderConfirmation(sessionId) {
   try {
     order = await api(`/order?session_id=${encodeURIComponent(sessionId)}`);
   } catch (err) {
-    toast('We could not load that order yet. If you were charged, your receipt is on its way by email.', 'error');
+    toast('We could not load that order yet. If you may have paid, please do not pay again; contact us so we can check.', 'error');
     return;
   }
   if (order.pending) {
@@ -903,10 +947,10 @@ async function showOrderConfirmation(sessionId) {
     el(
       'div',
       { class: 'order-success' },
-      el('span', { class: 'success-symbol' }, svg('check')),
-      el('h3', { id: 'order-title' }, ['That looks', el('br', {}), 'good on you.']),
-      el('p', {}, order.pending ? 'Your payment is confirmed and your order is being finalised. A receipt is on its way to your inbox.' : `Thanks${order.name ? `, ${String(order.name).split(' ')[0]}` : ''} — your order is confirmed and a receipt is on its way to ${order.email || 'your inbox'}.`),
-      el(
+      order.pending ? null : el('span', { class: 'success-symbol' }, svg('check')),
+      el('h3', { id: 'order-title' }, order.pending ? 'Checking your order' : ['That looks', el('br', {}), 'good on you.']),
+      el('p', {}, order.pending ? 'We are still checking your order. If you may have paid, please do not pay again. Contact us if confirmation does not appear.' : `Thanks${order.name ? `, ${String(order.name).split(' ')[0]}` : ''} — your order is confirmed. If you do not receive a receipt, please contact us.`),
+      order.pending ? null : el(
         'div',
         { class: 'order-confirmation' },
         el('span', {}, 'ORDER NUMBER'),
@@ -938,7 +982,7 @@ async function showOrderConfirmation(sessionId) {
         },
         ['Back to the good things ', svg('arrow')],
       ),
-      el('p', { class: 'store-order-note' }, 'Need to change something? Reply to your receipt email or ', el('a', { href: '/store/?contact=1' }, 'send us a note'), '.'),
+      el('p', { class: 'store-order-note' }, 'Questions about your order? ', el('a', { href: '/store/?contact=1' }, 'Send us a note'), '.'),
     ),
   );
 }
@@ -996,6 +1040,25 @@ function wireNewsletter() {
    "exists" means a real file rather than an intention. */
 
 /** "Burgundy Maroon" → "burgundy-maroon", matching the filenames on disk. */
+// Cycle on page reload within this tab. Missing/removed colours are skipped;
+// if storage is unavailable, choose a valid colour without blocking the page.
+// The navy and maroon hero images are illustrations of the frozen black hat,
+// not new supplier mockups; product gallery photos remain independent.
+globalThis.__armoniaNextHatColour = function (available) {
+  const choices = ['Black', 'Navy Blue', 'Burgundy Maroon'].filter((colour) => Array.isArray(available) && available.includes(colour));
+  if (!choices.length) return 'Black';
+  try {
+    const key = 'armonia-hero-hat-colour';
+    const last = sessionStorage.getItem(key);
+    const index = (choices.indexOf(last) + 1) % choices.length;
+    const selected = choices[index];
+    sessionStorage.setItem(key, selected);
+    return selected;
+  } catch {
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+};
+
 globalThis.__armoniaColourSlug = function (colour) {
   return String(colour || '')
     .toLowerCase()
@@ -1012,10 +1075,27 @@ globalThis.__armoniaColourSlug = function (colour) {
  * sends the live map, so prefer it: the page then corrects itself without a
  * rebuild.
  */
-globalThis.__armoniaPhotoFor = function (product, colour) {
+globalThis.__armoniaLiveHasProduct = function (id) {
+  return state.catalog.has(id);
+};
+
+// Retail prices are always selected by exact colour and size, in integer cents.
+// The live API wins over the build fallback, as it does for photographs.
+globalThis.__armoniaVariantPrice = function (product, colour, size) {
+  const live = state.catalog.get(product.id);
+  const prices = live ? (live.variantPrices || {}) : (product.variantPrices || {});
+  const override = prices[`${colour}|${size}`];
+  return Number.isSafeInteger(override) && override >= 0 ? override : (live?.priceCents ?? Math.round(product.price * 100));
+};
+globalThis.__armoniaHasVariantPrices = function (product) {
+  const live = state.catalog.get(product.id);
+  return Object.keys(live ? (live.variantPrices || {}) : (product.variantPrices || {})).length > 0;
+};
+
+globalThis.__armoniaPhotoFor = function (product, colour, side = 'front') {
   if (!product || !colour) return null;
   const live = state.catalog.get(product.id);
-  const map = (live && live.images) || product.images || {};
+  const map = side === 'side' ? (live ? (live.sideImages || {}) : (product.sideImages || {})) : side === 'back' ? (live ? (live.backImages || {}) : (product.backImages || {})) : (live ? (live.images || {}) : (product.images || {}));
   const shot = map[colour];
   if (!shot) return null;
   return String(shot);
@@ -1024,6 +1104,63 @@ globalThis.__armoniaPhotoFor = function (product, colour) {
 /* ═══════════════════════════════════════════════════════════════════════
    BOOT
    ═══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Swap in Printful's own mockups where the server has one we are not showing.
+ *
+ * The page ships pictures from store/catalog.json, which is generated and can
+ * lag behind reality. A product's real mockups are minted by Printful as CDN
+ * URLs, so no build can contain them — they only exist in the database after a
+ * sync. Without this the shop keeps showing a stand-in photo (or a placeholder)
+ * for a product Printful has a proper picture of, which is exactly what the
+ * owner sees as "the mockups are not the same as Printful".
+ *
+ * Only elements already on screen are touched, and only when the src genuinely
+ * differs, so nothing reflows on a normal page load.
+ */
+function applyLivePhotos(products) {
+  const live = new Map();
+  for (const product of products || []) {
+    if (product && product.id) {
+      live.set(product.id, {
+        images: (product.images && Object.keys(product.images).length) ? product.images : null,
+        backImages: product.backImages || {},
+        sideImages: product.sideImages || {},
+        colors: Array.isArray(product.colors) ? product.colors : [],
+      });
+    }
+  }
+  if (!live.size) return;
+  state.livePhotos = live;
+
+  const swap = () => {
+    // Product cards, gallery and modal.
+    document.querySelectorAll('img[data-photo-product]').forEach((img) => {
+      const entry = live.get(img.getAttribute('data-photo-product'));
+      const colour = img.getAttribute('data-photo-colour');
+      if (!entry || !colour) return;
+      const photoSide = img.getAttribute('data-photo-side');
+      const photos = photoSide === 'side' ? entry.sideImages : photoSide === 'back' ? entry.backImages : entry.images;
+      const wanted = (photos && photos[colour]) || globalThis.__armoniaPhotoPlaceholder;
+      if (!wanted) return;
+      if (!/^https?:/i.test(wanted)) img.removeAttribute('data-photo-live');
+      // Mark first, then set the src. A photo baked into the page at build time
+      // was already on screen, so `src` matched and the early return skipped the
+      // marking — the image was a real Printful mockup that never got the
+      // blending rule, and so stayed boxed on its own background.
+      if (/^https?:/i.test(wanted)) img.setAttribute('data-photo-live', 'true');
+      if (img.getAttribute('src') !== wanted && img.getAttribute('data-cutout-source') !== wanted) img.setAttribute('src', wanted);
+    });
+
+
+  };
+  swap();
+  // React re-renders replace these nodes when the colour changes; run again on
+  // the next frame and after a short delay so a late paint is still corrected.
+  requestAnimationFrame(swap);
+  setTimeout(swap, 1200);
+  setTimeout(swap, 2500);
+}
 
 /**
  * Pull live prices + stock caps from the server. The bundle's own config stays
@@ -1041,16 +1178,17 @@ async function loadCatalog() {
     (payload.products || []).forEach((product) => state.catalog.set(product.id, product));
     state.products = state.products.map((product) => {
       const live = state.catalog.get(product.id);
-      return live && typeof live.priceCents === 'number' ? { ...product, price: live.priceCents / 100 } : product;
+      return live && typeof live.priceCents === 'number' ? { ...product, price: live.priceCents / 100, variantPrices: live.variantPrices || {} } : product;
     });
     state.checkoutLive = payload.checkoutLive !== false;
+    applyLivePhotos(payload.products);
     state.shipping = state.shipping || payload.shipping || null;
     applyDecoration(payload.decoration);
     // Keep the bundle's own price table in step with the server.
     if (globalThis.__ARMONIA_CONFIG__ && Array.isArray(globalThis.__ARMONIA_CONFIG__.products)) {
       state.products.forEach((product) => {
         const target = globalThis.__ARMONIA_CONFIG__.products.find((entry) => entry.id === product.id);
-        if (target) target.price = product.price;
+        if (target) { target.price = product.price; target.variantPrices = product.variantPrices || {}; }
       });
     }
   } catch (err) {
@@ -1081,7 +1219,7 @@ async function loadCatalog() {
    delivery date. A "order by 15 December" that turns out to be wrong is the
    kind of promise a small shop cannot afford, so it has to be a deliberate act
    — type it in the admin's banner box — rather than a default. */
-const DECORATION_DEFAULT_TEXT = 'Free US shipping over $75 • Gift-ready, straight from our US partner';
+const DECORATION_DEFAULT_TEXT = 'Good things. Better together. • Discover the collection';
 
 /**
  * The falling layer, as the hero stage's first child so it sits behind the cap
@@ -1166,6 +1304,47 @@ function snowSvg(size, color) {
   return svg;
 }
 
+/**
+ * A scalloped garland with warm bulbs, spanning the top of the hero.
+ *
+ * One SVG rather than a repeated background: a tiled garland breaks at the
+ * stage's width and produces a seam exactly where the eye lands.
+ */
+function garlandSvg() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1200 60');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.classList.add('armonia-garland');
+  const swags = [];
+  const bulbs = [];
+  for (let x = 0; x < 1200; x += 120) {
+    swags.push(`M${x} 4 Q${x + 60} 46 ${x + 120} 4`);
+    bulbs.push(`<circle cx="${x + 60}" cy="38" r="3.4" fill="#f6e4b8" />`);
+    bulbs.push(`<circle cx="${x + 60}" cy="38" r="7" fill="#e5be73" opacity=".22" />`);
+  }
+  svg.innerHTML =
+    `<path d="${swags.join(' ')}" fill="none" stroke="#e5be73" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>` +
+    bulbs.join('');
+  return svg;
+}
+
+/**
+ * A row of warm bulbs that sway along the top edge, staggered so they do not
+ * pulse in unison. CSS-animated, so it costs no JS frames.
+ */
+function lightsRow() {
+  const row = document.createElement('div');
+  row.className = 'armonia-lights';
+  for (let i = 0; i < 14; i += 1) {
+    const bulb = document.createElement('span');
+    bulb.style.animationDelay = `${(i * 0.23).toFixed(2)}s`;
+    bulb.style.left = `${(i / 13) * 100}%`;
+    row.appendChild(bulb);
+  }
+  return row;
+}
+
 function renderDecoration(decoration) {
   const layer = decorationLayer();
   const on = Boolean(decoration && decoration.on);
@@ -1202,26 +1381,44 @@ function renderDecoration(decoration) {
   layer.classList.add('is-on');
   layer.replaceChildren();
 
-  // Reduced motion keeps the trees and drops the falling — a celebration that
-  // makes somebody queasy is not a celebration.
-  if (!reduced) {
-    decorationFlakes(18).forEach((flake) => {
-      const node = snowSvg(flake.size, flake.color);
-      node.classList.add('armonia-flake');
-      node.style.left = flake.left;
-      node.style.animationDuration = flake.duration;
-      node.style.animationDelay = flake.delay;
-      node.style.opacity = String(flake.opacity);
-      layer.appendChild(node);
-    });
-  }
+  // ── falling snow ────────────────────────────────────────────────────────
+  // 18 flakes across a 656px hero is barely a hint of weather. The count scales
+  // with the stage so a phone does not drop frames and a wide window does not
+  // look empty.
+  const stageWidth = layer.parentElement ? layer.parentElement.getBoundingClientRect().width || 900 : 900;
+  const flakeCount = reduced ? 0 : Math.max(28, Math.min(64, Math.round(stageWidth / 16)));
+  decorationFlakes(flakeCount).forEach((flake) => {
+    const node = snowSvg(flake.size, flake.color);
+    node.classList.add('armonia-flake');
+    node.style.left = flake.left;
+    node.style.animationDuration = flake.duration;
+    node.style.animationDelay = flake.delay;
+    node.style.opacity = String(flake.opacity);
+    layer.appendChild(node);
+  });
 
-  // Two firs at the foot of the stage, mirroring each other so the hero reads
-  // as symmetric rather than as one tree that failed to load.
-  [['left', 46], ['right', 30]].forEach(([side, size]) => {
-    const tree = treeSvg(size, '#e5be73');
+  // ── a reindeer... no. Trees, a garland, and warm lights ──────────────────
+  // Firs at the foot of the stage, one large and one small per side so the
+  // treeline reads as depth rather than as two clip-art trees.
+  [['left', 64], ['left-inner', 38], ['right', 46], ['right-inner', 26]].forEach(([side, size]) => {
+    const tree = treeSvg(size, side.includes('inner') ? '#c8a35f' : '#e5be73');
     tree.classList.add('armonia-tree', `is-${side}`);
     layer.appendChild(tree);
+  });
+
+  // A garland across the top of the hero: a gold scallop with warm bulbs.
+  // Drawn once, as SVG, so it scales with the stage instead of tiling.
+  if (!reduced) {
+    layer.appendChild(garlandSvg());
+    layer.appendChild(lightsRow());
+  }
+
+  // Corner ornaments: four small snowflakes pinned to the hero's corners. They
+  // are static, so they stay on even with reduced motion.
+  ['tl', 'tr', 'bl', 'br'].forEach((corner) => {
+    const flake = snowSvg(corner === 'tl' || corner === 'br' ? 26 : 18, '#e5be73');
+    flake.classList.add('armonia-corner', `is-${corner}`);
+    layer.appendChild(flake);
   });
 
   const banner = ensureDecorationBanner();
@@ -1344,11 +1541,14 @@ function repaintPrices() {
     // money() takes cents — passing dollars here would render a $68 hoodie as
     // $0.68, and only for the second between a price change and the next render.
     document.querySelectorAll(`[data-product-id="${CSS.escape(product.id)}"] .product-price`).forEach((node) => {
-      node.textContent = money(live.priceCents);
+      node.textContent = (globalThis.__armoniaHasVariantPrices(product) ? 'From ' : '') + money(live.priceCents);
     });
-    const modal = document.querySelector(`[data-editor-product="${CSS.escape(product.id)}"] .modal-price`);
+    const details = document.querySelector(`[data-editor-product="${CSS.escape(product.id)}"]`);
+    const modal = details?.querySelector('.modal-price');
     if (modal && modal.firstChild && modal.firstChild.nodeType === Node.TEXT_NODE) {
-      modal.firstChild.nodeValue = money(live.priceCents);
+      const colour = details.querySelector('.color-swatch[aria-pressed="true"]')?.title || product.initialColor;
+      const size = details.querySelector('.size-options button[aria-pressed="true"]')?.textContent || product.sizes?.[0];
+      modal.firstChild.nodeValue = money(globalThis.__armoniaVariantPrice(product, colour, size));
     }
   });
 }
@@ -1502,6 +1702,7 @@ function start(bridge) {
   /* ── Data ── */
   const params = new URLSearchParams(window.location.search);
   loadCatalog().then(() => {
+    repaintPrices();
     startPriceWatch();
     loadBag().then(() => {
       loadShipping();
@@ -1573,7 +1774,7 @@ const LIVE_CSS = `
 .store-bag-panel .cart-item:last-child{border-bottom:0}
 .store-bag-panel .cart-items+.store-promo{margin-top:18px}
 .store-empty-mark{display:block;width:38px;height:38px;color:#ac8a47;margin:0 auto 26px}
-.store-empty-mark svg{width:100%;height:100%}
+.store-empty-mark img{width:100%;height:100%;object-fit:contain}
 .store-line-swatch{display:block;width:100%;height:100%}
 .store-sum-row{display:flex;justify-content:space-between;gap:12px;font-size:9px;color:#566350;padding:3px 0}
 .store-discount{color:#3b6b45}
@@ -1600,6 +1801,9 @@ const LIVE_CSS = `
 .store-checkout-lead h3{font-size:14px;font-weight:600;letter-spacing:-.2px;line-height:1.35}
 .store-checkout-lead p{font-size:10.5px;line-height:1.85;color:#566350;margin-top:8px}
 .store-checkout-summary{margin:0 31px}
+.store-quote-status{margin:0 31px 10px;font-size:11px;line-height:1.5;color:#566350}
+.store-quote-retry{align-self:flex-start;margin:0 31px 14px}
+.store-quote-retry[hidden]{display:none}
 .store-checkout-summary>div span:first-child{flex:1;padding-right:12px;line-height:1.5}
 .store-checkout-summary>div{padding:6px 0}
 .checkout-pay{flex-shrink:0;width:calc(100% - 62px);margin:20px 31px 0;height:50px;font-size:10.5px;letter-spacing:1.4px}
@@ -1656,12 +1860,12 @@ const LIVE_CSS = `
   .store-bag-error{margin:12px 22px 0}
   .store-checkout-lead{padding:0 22px 14px}
   .store-checkout-summary{margin:0 22px}
+  .store-quote-status,.store-quote-retry{margin-left:22px;margin-right:22px}
   .checkout-pay{width:calc(100% - 44px);margin:18px 22px 0}
   .checkout-content>.checkout-privacy{margin:10px 22px 0}
   .store-order-panel .order-success{padding:18px 22px 26px}
 }
 `;
-
 
 /* Built by store/build-store.mjs: every product photo that exists on disk.
    The photo resolver consults this so a missing colour shows an honest

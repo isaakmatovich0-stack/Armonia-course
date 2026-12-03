@@ -282,7 +282,25 @@ async function main() {
   }
 
   // ── products ─────────────────────────────────────────────────────────────
-  const products = rows.map((row) => {
+  // The shop's running order, as the owner asked for it: tee, windbreaker,
+  // hat, hoodie, beanie, sticker. Anything not named here keeps its relative
+  // position after these, so adding a product in Printful appends it rather
+  // than silently reordering the shop — which is what a sort_order taken from
+  // a sync loop index used to do.
+  const SHOP_ORDER = [
+    'unisex-classic-tee',
+    'windbreaker-embroidered',
+    'hat-embroidered',
+    'hoodie-embroidered',
+    'beanie-embroidered',
+    'sticker',
+  ];
+  const shopRank = (id) => {
+    const i = SHOP_ORDER.indexOf(id);
+    return i === -1 ? SHOP_ORDER.length + 100 : i;
+  };
+
+  const products = rows.slice().sort((a, b) => shopRank(a.id) - shopRank(b.id)).map((row) => {
     const copy = COPY[row.id] || {};
     const colourKeys = Array.isArray(row.colors) ? row.colors : [];
     const images = {};
@@ -303,13 +321,14 @@ async function main() {
       name: String(row.name || '').trim(),
       shortName: String(row.short_name || row.name || '').trim(),
       price: Math.round(Number(row.price_cents) || 0) / 100,
+      variantPrices: row.variant_prices || {},
       category: copy.category || row.category || 'Apparel',
       type: row.type,
       // Open on a colour that HAS a photograph where one exists, so the card
       // shows the product rather than a placeholder. Falling back to the first
       // colour is right when nothing has a photo yet — the card then honestly
       // shows the placeholder for a real colour, which is the best available.
-      initialColor: (colourKeys.find((key) => images[key]) || colourKeys[0] || 'Black'),
+      initialColor: (row.id === 'unisex-classic-tee' && colourKeys.includes('Black') ? 'Black' : colourKeys.find((key) => images[key]) || colourKeys[0] || 'Black'),
       badge: copy.badge || row.badge || '',
       subtitle: copy.subtitle || row.subtitle || '',
       description: copy.description || row.description || '',
@@ -351,7 +370,7 @@ async function main() {
   const description =
     `Wear your connection. ${joined.charAt(0).toUpperCase()}${joined.slice(1)}` +
     ' from the Armonia Connect collection, embroidered and printed in the United States.' +
-    ' $6 flat US shipping, free over $75.';
+    ' US shipping is calculated at checkout.';
 
   // ── element overrides that name a dead product ───────────────────────────
   // The Studio export carries per-element tweaks keyed by CSS selector. A
