@@ -3,6 +3,7 @@
   const root = document.getElementById('transcriptionAdmin');
   let api, config, revision, loaded = false, dirty = false, busy = false;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const defaultBolerosItems = 'Full Score\nTrios\nVocals\nViolines I, II y III\nTrompetas I, II y III\nArpa\nVihuela\nGuitarra\nGuitarrón';
   const images = [
     ['brandLogo','Suite logo','/store/images/brand-logo.webp'], ['favicon','Browser icon','/store/images/favicon-store.png'],
     ['heroBackgroundImage','Hero background','/transcription/images/stage-lights.jpg'], ['heroArtImage','Hero record artwork','/transcription/images/studio-editorial.jpg'],
@@ -28,11 +29,12 @@
       ${field('Artist / origin','pieces',i,'artist',piece.artist)}
       ${field('Instrument / category','pieces',i,'instrument',piece.instrument,{placeholder:'e.g. Vihuela, Ensemble'})}
       ${field('Display price','pieces',i,'priceLabel',piece.priceLabel,{placeholder:'e.g. $12.00',help:'Display only. This does not create a payment or download.'})}
-      ${field('Description / story','pieces',i,'description',piece.description,{long:true,span:true})}
+      ${field('What is included (one item per line)','pieces',i,'packageItems',piece.packageItems ?? (piece.id === 'popurri-boleros' ? defaultBolerosItems : ''),{long:true,span:true,help:'These lines appear as bullets on the product page.'})}
+      ${field('Summary','pieces',i,'description',piece.description,{long:true,span:true,help:'Shown at the bottom of the product details.'})}
       ${field('Cover artwork','pieces',i,'cover',piece.cover,{image:true,defaultImage:config.media.defaultCover || '/transcription/images/studio-editorial.jpg'})}
       ${field('Score preview image','pieces',i,'scorePreviewImage',piece.scorePreviewImage,{image:true,defaultImage:'/transcription/images/studio-editorial.jpg',help:'Optional public excerpt only — never upload a private paid score.'})}
       ${field('Music preview URL','pieces',i,'previewUrl',piece.previewUrl,{help:'Public score or audio preview link.'})}
-      ${field('Recording video for this score (YouTube URL or ID)','pieces',i,'youtubeUrl',piece.youtubeUrl,{help:'This video plays when this record is dropped or selected in the screening room, and on the product page. Add only a recording you may share.'})}
+      ${field('Recording video for this score (YouTube URL or ID)','pieces',i,'youtubeUrl',piece.youtubeUrl,{help:'This video plays when this record is dropped or selected in the screening room, in the screening room. Add only a recording you may share.'})}
       ${field('Checkout URL','pieces',i,'checkoutUrl',piece.checkoutUrl,{help:'Optional HTTPS link to an already configured and tested external checkout.'})}
       ${field('Arrangement / arranger','pieces',i,'arrangement',piece.arrangement)}${field('Year','pieces',i,'year',piece.year,{placeholder:'e.g. 2024'})}${field('Level','pieces',i,'level',piece.level)}${field('Key','pieces',i,'key',piece.key)}${field('Duration','pieces',i,'duration',piece.duration)}${field('Parts','pieces',i,'parts',piece.parts)}
       <label class="ts-field ts-span"><input type="checkbox" data-group="pieces" data-index="${i}" data-key="sample" ${piece.sample ? 'checked' : ''}>Mark as example (no purchase or real preview shown)</label>
