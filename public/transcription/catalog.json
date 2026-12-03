@@ -1,61 +1,71 @@
 {
   "media": {
-    "heroBackgroundVideo": "",
-    "screeningYoutubeUrl": "",
-    "screeningTitle": "",
-    "screeningDescription": "",
-    "heroBackgroundImage": "",
-    "screeningBackgroundImage": ""
+    "heroBackgroundImage": "/transcription/images/suite-editorial.webp",
+    "heroArtImage": "/transcription/images/suite-editorial.webp",
+    "featuredImage": "/transcription/images/suite-editorial.webp",
+    "defaultCover": "/transcription/images/suite-editorial.webp"
   },
-  "featuredId": "sample-vihuela",
+  "featuredId": "popurri-boleros",
   "pieces": [
     {
-      "id": "sample-vihuela",
-      "title": "Your first transcription",
-      "artist": "Example listing",
-      "instrument": "Vihuela",
-      "description": "A sample listing to show how a transcription, its story, and a preview will appear in your collection.",
-      "cover": "/transcription/images/studio-editorial.jpg",
+      "id": "popurri-boleros",
+      "title": "Popurri Boleros",
+      "artist": "Mariachi Los Camperos",
+      "instrument": "",
+      "description": "Transcription coming soon. Contact us for details.",
+      "cover": "/transcription/images/suite-editorial.webp",
       "previewUrl": "",
       "checkoutUrl": "",
       "priceLabel": "",
-      "sample": true
+      "sample": false
     },
     {
-      "id": "sample-guitarra",
-      "title": "Another favorite",
-      "artist": "Example listing",
-      "instrument": "Guitarra",
-      "description": "Your original cover image, music details, and a preview can live here.",
-      "cover": "/transcription/images/strings-closeup.jpg",
+      "id": "cascabel-ii",
+      "title": "Cascabel II",
+      "artist": "Mariachi Vargas de Tecalitlan",
+      "instrument": "",
+      "description": "Transcription coming soon. Contact us for details.",
+      "cover": "/transcription/images/suite-editorial.webp",
       "previewUrl": "",
       "checkoutUrl": "",
       "priceLabel": "",
-      "sample": true
+      "sample": false
     },
     {
-      "id": "sample-guitarron",
-      "title": "The next piece",
-      "artist": "Example listing",
-      "instrument": "Guitarrón",
-      "description": "Give each piece its own artwork and tell musicians what makes it special.",
-      "cover": "/transcription/images/stage-lights.jpg",
+      "id": "la-bruja-de-la-huasteca",
+      "title": "La Bruja de La Huasteca",
+      "artist": "Mariachi Nealtiquense",
+      "instrument": "",
+      "description": "Transcription coming soon. Contact us for details.",
+      "cover": "/transcription/images/suite-editorial.webp",
       "previewUrl": "",
       "checkoutUrl": "",
       "priceLabel": "",
-      "sample": true
+      "sample": false
     },
     {
-      "id": "sample-ensemble",
-      "title": "Made to be played",
-      "artist": "Example listing",
-      "instrument": "Ensemble",
-      "description": "A place for arrangements that bring the whole group together.",
-      "cover": "/isaak-portrait.jpg",
+      "id": "no-discutamos",
+      "title": "No Discutamos",
+      "artist": "",
+      "instrument": "",
+      "description": "Transcription coming soon. Contact us for details.",
+      "cover": "/transcription/images/suite-editorial.webp",
       "previewUrl": "",
       "checkoutUrl": "",
       "priceLabel": "",
-      "sample": true
+      "sample": false
+    },
+    {
+      "id": "popurri-huapangos",
+      "title": "Popurri Huapangos",
+      "artist": "Mariachi Corona",
+      "instrument": "",
+      "description": "Transcription coming soon. Contact us for details.",
+      "cover": "/transcription/images/suite-editorial.webp",
+      "previewUrl": "",
+      "checkoutUrl": "",
+      "priceLabel": "",
+      "sample": false
     }
   ],
   "news": []

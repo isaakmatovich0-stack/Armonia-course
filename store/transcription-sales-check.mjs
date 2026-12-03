@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { startTranscriptionCheckout, deliverTranscription, SALES_BUCKET } from '../lib/transcription-sales.js';
 
 const catalog = JSON.parse(await readFile('public/transcription/catalog.json','utf8'));
-catalog.pieces[0].sample=false;
+catalog.pieces[0].sample=false; catalog.pieces[0].id='sample-vihuela'; catalog.featuredId='sample-vihuela';
 const products = new Map([['sample-vihuela',{piece_id:'sample-vihuela', price_cents:1500, asset_path:'sample-vihuela/01234567-89ab-4cde-8f01-23456789abcd.pdf', enabled:true}]]);
 const orders = new Map();
 const pdf = Buffer.from('%PDF-1.7\nFake test PDF, not actual music.');
