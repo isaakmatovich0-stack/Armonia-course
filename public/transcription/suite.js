@@ -48,7 +48,6 @@
     if (heroImage) document.documentElement.style.setProperty('--hero-image', `url(${JSON.stringify(heroImage)})`);
     if (screeningImage) document.documentElement.style.setProperty('--screening-image', `url(${JSON.stringify(screeningImage)})`);
     for (const [key, css] of [['heroArtImage','--hero-art-image']]) { const url = safeUrl(media[key]); if (url) document.documentElement.style.setProperty(css, `url(${JSON.stringify(url)})`); }
-    for (const [key, selector] of [['newsImage','#news-image']]) { const url = safeUrl(media[key]); if (url) $(selector).src = url; }
     let originalPhotos = 0, customPhotos = 0;
     $$('.quote-collage span').forEach((panel, index) => {
       const url = safeUrl(media[`quotePanel${index + 1}`]);
@@ -150,11 +149,11 @@
     const content = $('#product-page-content'); content.replaceChildren();
     const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'The music lives on.'));
     const copy = el('div', 'dialog-copy'); copy.append(el('p', 'eyebrow', isSample(piece) ? 'EXAMPLE / PREVIEW ONLY' : 'THE TRANSCRIPTION SUITE'));
-    const title = el('h2', '', piece.title); title.id = 'dialog-title'; copy.append(title, el('p', '', piece.artist || 'Armonia Connect'), el('p', '', piece.description || 'A piece from the Armonia Connect collection.'));
+    const title = el('h2', '', piece.title); title.id = 'dialog-title'; copy.append(title, el('p', '', piece.artist || 'Armonia Connect'), el('p', '', state.sales.has(piece.id) && piece.description === 'Transcription coming soon. Contact us for details.' ? 'A piece from the Armonia Connect collection.' : (piece.description || 'A piece from the Armonia Connect collection.')));
     const details = el('div', 'dialog-details'); [['INSTRUMENTS', piece.instrument || 'To be announced'], ['ARRANGEMENT / ARRANGER', piece.arrangement || 'To be announced'], ['YEAR', piece.year || 'To be announced'], ['MARIACHI / ARTIST', piece.artist || 'To be announced'], ['PRICE', isSample(piece) ? 'Not for sale' : (priceFor(piece) || 'Coming soon')], ...(!isSample(piece) ? [['LEVEL', piece.level], ['KEY', piece.key], ['LENGTH', piece.duration], ['PARTS', piece.parts]].filter(([, value]) => typeof value === 'string' && value.trim()) : [])].forEach(([label, value]) => { const item = el('div'); item.append(el('span', '', label), el('strong', '', value)); details.append(item); }); copy.append(details);
     const actions = el('div', 'dialog-actions');
     const preview = safeUrl(piece.previewUrl); if (preview && !isSample(piece)) { const link = el('a', 'button button-outline', 'OPEN MUSIC PREVIEW ↗'); link.href = preview; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
-    if (!isSample(piece) && state.sales.has(piece.id)) { const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy); copy.append(el('p','dialog-delivery-note','After successful payment, the PDF is sent to the email used at checkout.')); }
+    if (!isSample(piece) && state.sales.has(piece.id)) { const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy); copy.append(el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within one business day.')); }
     const checkout = safeUrl(piece.checkoutUrl, {external:true}); if (checkout && !isSample(piece) && !state.sales.has(piece.id)) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
     const favorite = el('button', 'button button-outline', state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'); favorite.type = 'button'; favorite.addEventListener('click', () => { toggleSaved(piece.id); favorite.textContent = state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'; }); actions.append(favorite);
     const ask = el('button', 'button button-dark', isSample(piece) ? 'ASK ABOUT A TRANSCRIPTION ↗' : 'ASK ABOUT THIS PIECE ↗'); ask.type = 'button'; ask.addEventListener('click', () => { document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id === 'product-page'; }); const form = $('#contact-form'); form.elements.type.value = isSample(piece) ? 'Custom transcription' : 'Question about a piece'; if (!isSample(piece)) form.elements.message.value = `Hi Isaak, I'd like to know more about ${piece.title}.`; $('#contact').scrollIntoView({behavior:'smooth'}); setTimeout(() => form.elements.name.focus(), 350); }); actions.append(ask); copy.append(actions);
@@ -202,11 +201,6 @@
     selected.forEach(piece => { const row = el('div', 'saved-row'); row.append(image(piece, 'saved-thumb')); const details = el('div'); details.append(el('strong', '', piece.title), el('small', '', `${piece.instrument || 'Transcription'}${isSample(piece) ? ' · Example' : ''}`)); const remove = el('button', '', 'REMOVE'); remove.type = 'button'; remove.addEventListener('click', () => { toggleSaved(piece.id); renderSaved(); }); row.append(details, remove); list.append(row); });
     $('#ask-saved').disabled = !selected.some(piece => !isSample(piece));
   }
-  function renderNews() {
-    const grid = $('#news-grid'); grid.replaceChildren();
-    let count = 0; state.news.forEach(item => { const href = safeUrl(item.url, {external:true}); if (!href || !item.title) return; const card = el('article', 'news-card'); card.append(el('span', '', item.label || 'PERFORMANCE JOURNAL'), el('h3', '', item.title)); const id = youtubeId(item.url); if (id) { const stage = el('div', 'news-video'); stage.append(el('p', '', 'WATCH THE PERFORMANCE')); videoButton(stage, id, item.title, 'PLAY VIDEO'); card.append(stage); } const link = el('a', '', id ? 'OPEN ON YOUTUBE ↗' : 'WATCH THE PERFORMANCE ↗'); link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; card.append(link); grid.append(card); count++; });
-    $('#news-caption-status').textContent = count ? 'VIDEOS & STORIES FROM THE COMMUNITY' : 'YOUR VIDEOS & STORIES WILL APPEAR HERE';
-  }
   async function init() {
     try {
       const response = await fetch('/api/transcription-content', {cache:'no-store'}); if (!response.ok) throw new Error('Catalog unavailable'); const result = await response.json();
@@ -220,7 +214,7 @@
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
       const availableCount = state.pieces.filter(piece => !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})))).length;
       $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
-      renderProducts(); renderNews(); updateSavedCount();
+      renderProducts(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');
       if (requestedId !== null) {
         document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id !== 'product-page'; });
@@ -253,7 +247,7 @@
   const checkoutStatus = new URL(location.href).searchParams.get('checkout');
   if (checkoutStatus === 'success' || checkoutStatus === 'cancelled') {
     const note = $('#purchase-status'); note.hidden = false;
-    note.textContent = checkoutStatus === 'success' ? 'Thank you. If your payment was successful, your PDF will be sent to the email used at checkout. If it does not arrive, please contact us.' : 'Checkout was cancelled. No payment was made in this checkout.';
+    note.textContent = checkoutStatus === 'success' ? 'Thank you. If your payment was successful, your transcription will be emailed to the address used at checkout within one business day. Please contact us if it does not arrive.' : 'Checkout was cancelled. No payment was made in this checkout.';
     if (checkoutStatus === 'success') { try { const piece = new URL(location.href).searchParams.get('piece'); if (piece) sessionStorage.removeItem(`armonia-transcription-checkout/${piece}`); } catch {} }
     const clean = new URL(location.href); clean.searchParams.delete('checkout'); clean.searchParams.delete('piece'); history.replaceState(null,'',clean.pathname + clean.search + clean.hash);
   }
