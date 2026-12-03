@@ -38,18 +38,14 @@ $('#search').value = 'no matches'; $('#search').dispatchEvent(new window.Event('
 assert.equal($('#empty-state').hidden, false);
 $('#clear-filters').click();
 assert.equal($$('.product-card').length, 4);
-$('.product-image').click();
-assert.equal($('#piece-dialog').hasAttribute('open'), true);
-assert.match($('#dialog-content').textContent, /Example listing only/);
-assert.equal($$('#dialog-content a').length, 0, 'examples must not offer purchase or preview URLs');
-[...$$('#dialog-content button')].find(button => button.textContent.includes('SAVE PIECE')).click();
-assert.equal($('.saved-count').textContent, '1');
-$('[data-close-dialog]').click();
+assert.match($('.product-image').href, /[?]piece=sample-vihuela/);
+assert.match($('.product-details').href, /[?]piece=sample-vihuela/);
+assert.equal($$('#screening-records button').length, 4);
+$('#screening-records button').click();
+assert.match($('#screening-note').textContent, /not been added/);
 $('.saved-trigger').click();
-assert.match($('#saved-list').textContent, /Your first transcription/);
-assert.equal($('#ask-saved').disabled, true, 'sample listings are not treated as real enquiries');
-$('#saved-list button').click();
-assert.equal($('.saved-count').textContent, '0');
+assert.match($('#saved-list').textContent, /No saved pieces/);
+assert.equal($('#ask-saved').disabled, true);
 $('[data-close-saved]').click();
 $('.menu-toggle').click(); assert.equal($('#mobile-menu').hidden, false);
 $('#mobile-menu a').click(); assert.equal($('#mobile-menu').hidden, true);
@@ -64,7 +60,7 @@ const realCatalog = {
   pieces: [{ id: 'real-one', title: 'Real piece', instrument: 'Ensemble', sample: false, description: 'A real description', level: 'Advanced', key: 'G major', duration: '3 minutes', parts: 'Full ensemble', scorePreviewImage: '/transcription/images/preview.png', youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk', previewUrl: '', checkoutUrl: '' }],
   news: [{ title: 'Group performance', url: 'https://youtube.com/watch?v=abcdefghijk' }, { title: 'Not YouTube', url: 'https://youtube.com.evil.example/watch?v=abcdefghijk' }]
 };
-const mediaDom = new JSDOM(html, { url: 'https://example.test/transcription/', runScripts: 'outside-only', virtualConsole: console });
+const mediaDom = new JSDOM(html, { url: 'https://example.test/transcription/?piece=real-one', runScripts: 'outside-only', virtualConsole: console });
 const w = mediaDom.window;
 w.fetch = async url => ({ ok: true, json: async () => String(url).includes('transcription-sales') ? ({products:[{piece_id:'real-one',price_cents:1450}]}) : ({config: realCatalog}) });
 w.matchMedia = () => ({ matches: false });
@@ -85,14 +81,15 @@ assert.equal(find('#screening-player iframe'), null, 'YouTube waits for interact
 find('#screening-player button').click();
 assert.match(find('#screening-player iframe').src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk\?/);
 assert.equal(w.document.querySelectorAll('.news-video').length, 1, 'non-YouTube hosts do not embed');
-find('.product-image').click();
-assert.match(find('#dialog-content').textContent, /Advanced/);
-assert.match(find('#dialog-content').textContent, /BUY FOR \$14\.50/);
-assert.match(find('#dialog-content').textContent, /PDF is sent/);
-assert.match(find('#dialog-content').textContent, /Full ensemble/);
+assert.equal(find('#product-page').hidden, false);
+assert.equal(find('#catalog').hidden, true);
+assert.match(find('#product-page-content').textContent, /Advanced/);
+assert.match(find('#product-page-content').textContent, /BUY FOR \$14\.50/);
+assert.match(find('#product-page-content').textContent, /PDF is sent/);
+assert.match(find('#product-page-content').textContent, /Full ensemble/);
 assert(find('.score-preview img'));
 find('.piece-video button').click(); assert(find('.piece-video iframe'));
-find('[data-close-dialog]').click(); assert.equal(find('#dialog-content iframe'), null, 'closing stops embedded playback');
+assert.match(find('#product-page-content').textContent, /ARRANGEMENT \/ ARRANGER/);
 assert.equal(errors.length, 0, errors.map(e => e.message).join('\n'));
 mediaDom.window.close();
 process.stdout.write('Transcription media configuration passed.\n');
@@ -100,13 +97,13 @@ process.stdout.write('Transcription media configuration passed.\n');
 // A browser may start a fresh attempt only after the server confirms that its
 // previous Stripe session expired unpaid; generic errors retain the same ID.
 for (const expired of [true,false]) {
-  const checkoutDom=new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+  const checkoutDom=new JSDOM(html,{url:'https://example.test/transcription/?piece=real-one',runScripts:'outside-only',virtualConsole:console});
   const x=checkoutDom.window;x.matchMedia=()=>({matches:true});x.HTMLElement.prototype.scrollIntoView=()=>{};
   Object.defineProperty(x.crypto,'randomUUID',{value:()=> 'a1111111-1111-4111-8111-111111111111'});
   const key='armonia-transcription-checkout/real-one';x.sessionStorage.setItem(key,'b1111111-1111-4111-8111-111111111111');
   x.fetch=async url=>String(url).endsWith('transcription-sales')?{ok:true,json:async()=>({products:[{piece_id:'real-one',price_cents:1450}]})}:String(url).endsWith('transcription-checkout')?{ok:false,json:async()=>expired?({code:'checkout_expired',error:'Expired'}):({error:'Unknown failure'})}:{ok:true,json:async()=>({config:realCatalog})};
-  x.eval(script);await new Promise(resolve=>setTimeout(resolve,10));x.document.querySelector('.product-image').click();
-  [...x.document.querySelectorAll('#dialog-content button')].find(b=>b.textContent.includes('BUY FOR')).click();await new Promise(resolve=>setTimeout(resolve,10));
+  x.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
+  [...x.document.querySelectorAll('#product-page-content button')].find(b=>b.textContent.includes('BUY FOR')).click();await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(x.sessionStorage.getItem(key),expired?null:'b1111111-1111-4111-8111-111111111111');checkoutDom.window.close();
 }
 process.stdout.write('Expired checkout browser reset safety passed.\n');
@@ -120,9 +117,40 @@ assert.match(l.document.querySelector('.product-card .card-badge').textContent,/
 assert.deepEqual([...l.document.querySelectorAll('.product-price')].map(n => n.textContent), ['$100','$50','$50','$50','$100']);
 assert([...l.document.querySelectorAll('.product-availability')].every(n => n.textContent === 'COMING SOON'));
 assert.match(l.document.querySelector('#collection-availability').textContent,/cannot be purchased yet/i);
-l.document.querySelector('.product-details').click();
-assert.match(l.document.querySelector('#dialog-content').textContent,/coming soon/i);
-assert.match(l.document.querySelector('#dialog-content').textContent,/\$100/);
-assert(![...l.document.querySelectorAll('#dialog-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
+assert.equal(l.document.querySelector('#product-page').hidden,true);
 liveDom.window.close();
+const detailDom = new JSDOM(html, { url:'https://example.test/transcription/?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console });
+const d = detailDom.window; d.matchMedia=()=>({matches:true}); d.HTMLElement.prototype.scrollIntoView=()=>{}; d.fetch=l.fetch; d.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
+assert.match(d.document.querySelector('#product-page-content').textContent,/coming soon/i);
+assert.match(d.document.querySelector('#product-page-content').textContent,/\$100/);
+assert(![...d.document.querySelectorAll('#product-page-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
+assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').length,4);
+detailDom.window.close();
 process.stdout.write('Live catalog, featured and unavailable checkout checks passed.\n');
+
+// Listening selection and drop accept only known products and validated video IDs.
+const listenDom = new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+const q=listenDom.window; q.matchMedia=()=>({matches:true}); q.HTMLElement.prototype.scrollIntoView=()=>{};
+const listenCatalog={...realCatalog,media:{},pieces:[realCatalog.pieces[0],{id:'missing',title:'No recording',sample:false,youtubeUrl:'https://youtube.com.evil.example/watch?v=abcdefghijk'}]};
+q.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:listenCatalog})};
+q.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
+const buttons=[...q.document.querySelectorAll('#screening-records button')];
+buttons[0].click(); assert.match(q.document.querySelector('#screening-player iframe').src,/youtube-nocookie\.com\/embed\/abcdefghijk/);
+assert.equal(buttons[0].getAttribute('aria-pressed'),'true');
+buttons[1].click(); assert.equal(q.document.querySelector('#screening-player iframe'),null); assert.match(q.document.querySelector('#screening-player').textContent,/Recording coming soon/);
+const drop=new q.Event('drop',{bubbles:true,cancelable:true}); Object.defineProperty(drop,'dataTransfer',{value:{getData:()=> 'real-one'}}); q.document.querySelector('#screening-player').dispatchEvent(drop);
+assert(q.document.querySelector('#screening-player iframe'));
+const invalidDrop=new q.Event('drop',{bubbles:true,cancelable:true}); Object.defineProperty(invalidDrop,'dataTransfer',{value:{getData:()=> 'unknown'}}); q.document.querySelector('#screening-player').dispatchEvent(invalidDrop);
+assert(q.document.querySelector('#screening-player iframe'));
+listenDom.window.close();
+const unknownDom=new JSDOM(html,{url:'https://example.test/transcription/?piece=unknown',runScripts:'outside-only',virtualConsole:console});
+const u=unknownDom.window;u.matchMedia=()=>({matches:true});u.HTMLElement.prototype.scrollIntoView=()=>{};u.fetch=q.fetch;u.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
+assert.match(u.document.querySelector('#product-page-content').textContent,/Score not found/); assert.equal(u.document.querySelector('#recommendations').hidden,true); unknownDom.window.close();
+const formDom=new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+const f=formDom.window;f.matchMedia=()=>({matches:true});f.HTMLElement.prototype.scrollIntoView=()=>{};f.fetch=q.fetch;
+f.eval(script.replace(/function mail\(subject, body\) \{[^\n]+\}/, 'function mail(subject, body) { window.sentMail = {subject, body}; }'));
+await new Promise(resolve=>setTimeout(resolve,10)); const form=f.document.querySelector('#contact-form');
+form.elements.name.value='Musician';form.elements.email.value='musician@example.test';form.elements.complexity.value='Complex';form.elements.namedItem('length').value='4 minutes';form.elements.parts.value='5 parts';form.elements.message.value='A song';
+form.dispatchEvent(new f.Event('submit',{bubbles:true,cancelable:true}));
+assert.match(f.sentMail.body,/Complexity: Complex/);assert.match(f.sentMail.body,/Approximate length: 4 minutes/);assert.match(f.sentMail.body,/Instruments and parts: 5 parts/);formDom.window.close();
+process.stdout.write('Listening, invalid selection and request form passed.\n');

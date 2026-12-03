@@ -103,34 +103,37 @@
     filtered.forEach((piece, index) => {
       const card = el('article', 'product-card');
       const available = !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})));
-      const cover = el('button', `product-image tone-${index % 4}`); cover.type = 'button'; cover.setAttribute('aria-label', `View details for ${piece.title}`); cover.append(image(piece));
+      const cover = el('a', `product-image tone-${index % 4}`); cover.href = pieceUrl(piece); cover.setAttribute('aria-label', `View details for ${piece.title}`); cover.append(image(piece));
       const badge = isSample(piece) ? 'EXAMPLE' : piece.id === 'popurri-boleros' ? 'MOST POPULAR' : (piece.instrument || 'TRANSCRIPTION').toUpperCase();
       cover.append(el('span', 'card-badge', badge));
       cover.append(el('span', 'card-number', `0${index + 1}`.slice(-2)));
       cover.append(el('span', 'card-title-overlay', piece.title)); cover.append(el('span', 'card-arrow', '↗'));
-      cover.addEventListener('click', () => openPiece(piece));
+      cover.draggable = true;
+      cover.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; const record = $$('#screening-records .record-choice').find(button => button.dataset.id === piece.id)?.querySelector('.record-disc'); if (record && event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(record, record.offsetWidth / 2, record.offsetHeight / 2); document.body.classList.add('dragging-record'); });
+      cover.addEventListener('dragend', () => document.body.classList.remove('dragging-record'));
       const info = el('div', 'product-info'); const text = el('div', 'product-copy');
       text.append(el('span', 'product-category', 'ARMONIA CONNECT / TRANSCRIPTION'), el('h3', '', piece.title), el('p', '', piece.artist || piece.instrument || 'Transcription'));
       const price = el('span', 'product-price', isSample(piece) ? 'SAMPLE' : (priceFor(piece) || 'PRICE TO BE ANNOUNCED'));
       info.append(text, price);
       const bottom = el('div', 'product-bottom');
       bottom.append(el('span', 'product-availability', isSample(piece) ? 'EXAMPLE' : available ? 'AVAILABLE' : 'COMING SOON'));
-      const details = el('button', 'product-details', 'VIEW DETAILS ↗'); details.type = 'button'; details.setAttribute('aria-label', `View details for ${piece.title}`); details.addEventListener('click', () => openPiece(piece)); bottom.append(details);
+      const details = el('a', 'product-details', 'VIEW DETAILS ↗'); details.href = pieceUrl(piece); details.setAttribute('aria-label', `View details for ${piece.title}`); bottom.append(details);
       card.append(cover, info, bottom); grid.append(card);
     });
   }
+  const pieceUrl = piece => `/transcription/?piece=${encodeURIComponent(piece.id)}`;
   function openPiece(piece) {
-    const dialog = $('#piece-dialog'); const content = $('#dialog-content'); content.replaceChildren();
+    const content = $('#product-page-content'); content.replaceChildren();
     const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'The music lives on.'));
     const copy = el('div', 'dialog-copy'); copy.append(el('p', 'eyebrow', isSample(piece) ? 'EXAMPLE / PREVIEW ONLY' : 'THE TRANSCRIPTION SUITE'));
     const title = el('h2', '', piece.title); title.id = 'dialog-title'; copy.append(title, el('p', '', piece.artist || 'Armonia Connect'), el('p', '', piece.description || 'A piece from the Armonia Connect collection.'));
-    const details = el('div', 'dialog-details'); [['INSTRUMENT', piece.instrument || '—'], ['PRICE', isSample(piece) ? 'Not for sale' : (priceFor(piece) || 'Coming soon')], ...(!isSample(piece) ? [['LEVEL', piece.level], ['KEY', piece.key], ['LENGTH', piece.duration], ['PARTS', piece.parts]].filter(([, value]) => typeof value === 'string' && value.trim()) : [])].forEach(([label, value]) => { const item = el('div'); item.append(el('span', '', label), el('strong', '', value)); details.append(item); }); copy.append(details);
+    const details = el('div', 'dialog-details'); [['INSTRUMENTS', piece.instrument || 'To be announced'], ['ARRANGEMENT / ARRANGER', piece.arrangement || 'To be announced'], ['YEAR', piece.year || 'To be announced'], ['MARIACHI / ARTIST', piece.artist || 'To be announced'], ['PRICE', isSample(piece) ? 'Not for sale' : (priceFor(piece) || 'Coming soon')], ...(!isSample(piece) ? [['LEVEL', piece.level], ['KEY', piece.key], ['LENGTH', piece.duration], ['PARTS', piece.parts]].filter(([, value]) => typeof value === 'string' && value.trim()) : [])].forEach(([label, value]) => { const item = el('div'); item.append(el('span', '', label), el('strong', '', value)); details.append(item); }); copy.append(details);
     const actions = el('div', 'dialog-actions');
     const preview = safeUrl(piece.previewUrl); if (preview && !isSample(piece)) { const link = el('a', 'button button-outline', 'OPEN MUSIC PREVIEW ↗'); link.href = preview; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
     if (!isSample(piece) && state.sales.has(piece.id)) { const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy); copy.append(el('p','dialog-delivery-note','After successful payment, the PDF is sent to the email used at checkout.')); }
     const checkout = safeUrl(piece.checkoutUrl, {external:true}); if (checkout && !isSample(piece) && !state.sales.has(piece.id)) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
     const favorite = el('button', 'button button-outline', state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'); favorite.type = 'button'; favorite.addEventListener('click', () => { toggleSaved(piece.id); favorite.textContent = state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'; }); actions.append(favorite);
-    const ask = el('button', 'button button-dark', isSample(piece) ? 'ASK ABOUT A TRANSCRIPTION ↗' : 'ASK ABOUT THIS PIECE ↗'); ask.type = 'button'; ask.addEventListener('click', () => { hideDialog(dialog); const form = $('#contact-form'); form.elements.type.value = isSample(piece) ? 'Custom transcription' : 'Question about a piece'; if (!isSample(piece)) form.elements.message.value = `Hi Isaak, I'd like to know more about ${piece.title}.`; $('#contact').scrollIntoView({behavior:'smooth'}); setTimeout(() => form.elements.name.focus(), 350); }); actions.append(ask); copy.append(actions);
+    const ask = el('button', 'button button-dark', isSample(piece) ? 'ASK ABOUT A TRANSCRIPTION ↗' : 'ASK ABOUT THIS PIECE ↗'); ask.type = 'button'; ask.addEventListener('click', () => { document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id === 'product-page'; }); const form = $('#contact-form'); form.elements.type.value = isSample(piece) ? 'Custom transcription' : 'Question about a piece'; if (!isSample(piece)) form.elements.message.value = `Hi Isaak, I'd like to know more about ${piece.title}.`; $('#contact').scrollIntoView({behavior:'smooth'}); setTimeout(() => form.elements.name.focus(), 350); }); actions.append(ask); copy.append(actions);
     if (!isSample(piece)) {
       const score = safeUrl(piece.scorePreviewImage);
       if (score) { const panel = el('div', 'score-preview'); panel.append(el('span', 'preview-label', 'A LOOK AT THE MUSIC')); const scoreImage = el('img'); scoreImage.src = score; scoreImage.alt = `Score preview for ${piece.title}`; scoreImage.loading = 'lazy'; panel.append(scoreImage); copy.append(panel); }
@@ -140,8 +143,42 @@
     if (isSample(piece)) copy.append(el('p', 'preview-note', 'Example listing only. No real transcription or payment is attached.'));
     else if (!preview) copy.append(el('p', 'preview-note', 'A music preview has not been added for this piece yet.'));
     if (!isSample(piece) && !checkout && !state.sales.has(piece.id)) copy.append(el('p', 'preview-note', 'This transcription is coming soon. Online purchase is not available yet; contact us for details.'));
-    grid.append(artwork, copy); content.append(grid); showDialog(dialog);
+    grid.append(artwork, copy); content.append(grid);
+    document.title = `${piece.title} — Transcription Suite`;
+    const recommendations = $('#recommendation-grid'); recommendations.replaceChildren();
+    state.pieces.filter(p => p.id !== piece.id).slice(0, 4).forEach(p => {
+      const card = el('article', 'product-card'); const link = el('a', 'recommendation-link'); link.href = pieceUrl(p); link.append(image(p), el('strong', '', p.title), el('span', '', isSample(p) ? 'SAMPLE' : (priceFor(p) || 'COMING SOON'))); card.append(link); recommendations.append(card);
+    });
+    $('#recommendations').hidden = !recommendations.children.length;
   }
+  function selectRecord(piece) {
+    const stage = $('#screening-player'); const id = !isSample(piece) && youtubeId(piece.youtubeUrl);
+    $('#screening-title').textContent = piece.title;
+    $('#screening-description').textContent = piece.artist || 'Transcription Suite';
+    $$('#screening-records button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === piece.id)));
+    if (id) { $('#screening-note').textContent = 'Loading the selected recording from YouTube. Playback depends on the video’s owner and browser settings.'; playYoutube(stage, id, piece.title); }
+    else { stage.replaceChildren(); const message = el('div', 'record-empty'); message.append(el('strong', '', piece.title), el('p', '', 'Recording coming soon.')); stage.append(message); $('#screening-note').textContent = 'A recording has not been added for this piece yet.'; }
+  }
+  function renderRecords() {
+    const list = $('#screening-records'); list.replaceChildren();
+    state.pieces.forEach(piece => {
+      const button = el('button', 'record-choice'); button.type = 'button'; button.draggable = true; button.dataset.id = piece.id;
+      button.setAttribute('aria-label', `Play ${piece.title} in the screening room`); button.setAttribute('aria-pressed', 'false');
+      const disc = el('span', 'record-disc'); disc.setAttribute('aria-hidden','true'); disc.append(el('span', '', '✳')); button.append(disc, el('span', 'record-name', piece.title));
+      button.addEventListener('click', () => selectRecord(piece));
+      button.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', piece.id); event.dataTransfer.effectAllowed = 'copy'; if (event.dataTransfer.setDragImage) event.dataTransfer.setDragImage(disc, disc.offsetWidth / 2, disc.offsetHeight / 2); document.body.classList.add('dragging-record'); });
+      button.addEventListener('dragend', () => document.body.classList.remove('dragging-record'));
+      // Native drag is unreliable on touch devices; a pointer-controlled disc follows the finger.
+      let ghost, startX, startY, moved = false;
+      button.addEventListener('pointerdown', event => { if (event.pointerType !== 'touch') return; startX = event.clientX; startY = event.clientY; moved = false; });
+      button.addEventListener('pointermove', event => { if (event.pointerType !== 'touch' || startX == null) return; if (Math.hypot(event.clientX-startX, event.clientY-startY) > 8) { moved = true; document.body.classList.add('dragging-record'); if (!ghost) { ghost = disc.cloneNode(true); ghost.classList.add('record-ghost'); document.body.append(ghost); } ghost.style.left = `${event.clientX}px`; ghost.style.top = `${event.clientY}px`; event.preventDefault(); } });
+      const end = event => { document.body.classList.remove('dragging-record'); if (ghost) { ghost.remove(); ghost = null; } if (moved && event.type !== 'pointercancel') { const stage = $('#screening-player').getBoundingClientRect(); if (event.clientX >= stage.left && event.clientX <= stage.right && event.clientY >= stage.top && event.clientY <= stage.bottom) selectRecord(piece); } startX = null; if (moved) { event.preventDefault(); moved = false; } };
+      button.addEventListener('pointerup', end); button.addEventListener('pointercancel', end); list.append(button);
+    });
+  }
+  const stage = $('#screening-player');
+  stage.addEventListener('dragover', event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; });
+  stage.addEventListener('drop', event => { event.preventDefault(); document.body.classList.remove('dragging-record'); const piece = state.pieces.find(p => p.id === event.dataTransfer?.getData('text/plain')); if (piece) selectRecord(piece); });
   function renderSaved() {
     const list = $('#saved-list'); list.replaceChildren(); const selected = state.saved.map(id => state.pieces.find(piece => piece.id === id)).filter(Boolean);
     if (!selected.length) list.append(el('p', 'preview-note', 'No saved pieces yet. Explore the collection and save a piece to see it here.'));
@@ -166,8 +203,14 @@
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
       const availableCount = state.pieces.filter(piece => !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})))).length;
       $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
-      renderProducts(); renderNews(); updateSavedCount();
-    } catch { $('#product-grid').replaceChildren(el('p', 'preview-note', 'The collection could not be loaded. Please try again later.')); $('#results-count').textContent = 'UNAVAILABLE'; }
+      renderProducts(); renderRecords(); renderNews(); updateSavedCount();
+      const requestedId = new URL(location.href).searchParams.get('piece');
+      if (requestedId !== null) {
+        document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id !== 'product-page'; });
+        const piece = state.pieces.find(p => p.id === requestedId);
+        if (piece) openPiece(piece); else { $('#product-page-content').append(el('h1', '', 'Score not found'), el('p', '', 'This score is not available. Return to New Arrivals to explore the collection.')); $('#recommendations').hidden = true; }
+      }
+    } catch { const message = 'The collection could not be loaded. Please try again later.'; $('#product-grid').replaceChildren(el('p', 'preview-note', message)); $('#results-count').textContent = 'UNAVAILABLE'; if (new URL(location.href).searchParams.has('piece')) { document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id !== 'product-page'; }); $('#product-page-content').replaceChildren(el('h1', '', 'Score unavailable'), el('p', '', message)); $('#recommendations').hidden = true; } }
   }
   $('#search').addEventListener('input', event => { state.search = event.target.value; renderProducts(); });
   $('.filters').addEventListener('click', event => { const button = event.target.closest('.filter'); if (!button) return; state.filter = button.dataset.filter; $$('.filter').forEach(item => { const active = item === button; item.classList.toggle('active', active); item.setAttribute('aria-pressed', String(active)); }); renderProducts(); });
@@ -178,7 +221,7 @@
   $('[data-close-dialog]').addEventListener('click', () => hideDialog($('#piece-dialog'))); $('[data-close-saved]').addEventListener('click', () => hideDialog($('#saved-dialog')));
   $$('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) hideDialog(dialog); }));
   $('#ask-saved').addEventListener('click', () => { const titles = state.saved.map(id => state.pieces.find(p => p.id === id)).filter(piece => piece && !isSample(piece)).map(piece => `- ${piece.title} (${piece.instrument || 'Transcription'})`); if (titles.length) mail('Transcription suite enquiry', `Hi Isaak,\n\nI'd like to know more about these pieces:\n${titles.join('\n')}\n\nThank you!`); });
-  $('#contact-form').addEventListener('submit', event => { event.preventDefault(); const form = event.currentTarget; if (!form.reportValidity()) return; const name = form.elements.name.value.trim(), from = form.elements.email.value.trim(), type = form.elements.type.value, message = form.elements.message.value.trim(); if (!name || !from || !message) { $('#contact-status').textContent = 'Please complete the form before continuing.'; return; } $('#contact-status').textContent = 'Your email app should open. Please send the prepared message there.'; mail(`Transcription Suite: ${type}`, `Name: ${name}\nEmail: ${from}\nRequest: ${type}\n\n${message}`); });
+  $('#contact-form').addEventListener('submit', event => { event.preventDefault(); const form = event.currentTarget; if (!form.reportValidity()) return; const name = form.elements.name.value.trim(), from = form.elements.email.value.trim(), type = form.elements.type.value, message = form.elements.message.value.trim(); if (!name || !from || !message) { $('#contact-status').textContent = 'Please complete the form before continuing.'; return; } $('#contact-status').textContent = 'Your email app should open. Please send the prepared message there.'; mail(`Transcription Suite: ${type}`, `Name: ${name}\nEmail: ${from}\nRequest: ${type}\nComplexity: ${form.elements.complexity.value}\nApproximate length: ${form.elements.namedItem('length').value.trim() || "Not specified"}\nInstruments and parts: ${form.elements.parts.value.trim() || "Not specified"}\n\n${message}`); });
   const menu = $('.menu-toggle'); menu.addEventListener('click', () => { const nav = $('#mobile-menu'); nav.hidden = !nav.hidden; menu.setAttribute('aria-expanded', String(!nav.hidden)); menu.setAttribute('aria-label', nav.hidden ? 'Open menu' : 'Close menu'); }); $$('#mobile-menu a').forEach(link => link.addEventListener('click', () => { $('#mobile-menu').hidden = true; menu.setAttribute('aria-expanded', 'false'); menu.setAttribute('aria-label', 'Open menu'); }));
   const motionButton = $('.motion-toggle');
   motionButton.addEventListener('click', () => {
