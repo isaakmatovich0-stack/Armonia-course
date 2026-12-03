@@ -46,3 +46,5 @@ The hero trumpet and vihuela image is AI-generated illustrative artwork, not a c
 ## Quote-band imagery
 
 The quote band uses cropped panels of the official Mariachi Sol de México de José Hernández EPK photograph, credited with a link to the [press kit](https://www.mariachisoldemexico.com/epk). The site owner confirmed permission to use the press-kit photos on the storefront. The quotation remains separately sourced to ABC7.
+
+In the Transcription Suite admin, open **Suite images & branding → Mariachi Sol de México quote photos** to replace the four panels independently using uploads or HTTPS/image paths. Save all changes to publish; blank fields restore the corresponding original press-kit crop. Replacement images are centered and cropped to fill the panels, and the fourth panel is hidden on smaller screens. The original press-kit credit stays visible while any original panel remains; for replacements, add a credit and HTTPS source link when required. Use only photographs you have permission to publish. The quotation and its separate source are unchanged.
