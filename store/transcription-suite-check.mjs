@@ -13,6 +13,10 @@ assert.deepEqual(liveCatalog.pieces.map(p=>[p.id,p.priceLabel]),[
 ]);
 assert.match(html, /mariachisoldemexico\.com\/epk/, 'press-kit photo is credited');
 assert(!/THE SPOTLIGHT|A CLOSER LOOK|href="#featured"/i.test(html));
+const css = await readFile('public/transcription/suite.css', 'utf8');
+assert.match(css, /\.ticker-group\{[^}]*min-width:100vw/);
+assert.match(css, /animation:marquee 64s linear infinite/);
+assert.match(css, /@keyframes marquee\{to\{transform:translateX\(-50%\)\}\}/);
 const catalog = {media:{defaultCover:'/transcription/images/instruments-editorial.webp'}, featuredId:'sample-vihuela', news:[], pieces:[
   {id:'sample-vihuela',title:'Your first transcription',instrument:'Vihuela',sample:true,cover:'/transcription/images/suite-editorial.webp'},
   {id:'sample-guitarra',title:'Another favorite',instrument:'Guitarra',sample:true},
@@ -31,6 +35,11 @@ window.eval(script);
 await new Promise(resolve => setTimeout(resolve, 10));
 const $ = selector => window.document.querySelector(selector);
 const $$ = selector => [...window.document.querySelectorAll(selector)];
+assert.equal($('.announcement .home-link').getAttribute('href'), '/', 'a visible home link is available above the suite');
+const tickerGroups = $$('.ticker-track .ticker-group');
+assert.equal(tickerGroups.length, 2);
+assert.equal(tickerGroups[0].innerHTML, tickerGroups[1].innerHTML, 'ticker repeats identical full-width groups for a seamless loop');
+assert.equal(tickerGroups[0].children.length, 8);
 assert.equal($$('.quote-collage span').length, 4, 'quote background has four photo panels');
 assert.equal($$('.product-card').length, 4);
 assert.match($('#results-count').textContent, /4 PIECES/);
