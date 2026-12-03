@@ -149,23 +149,26 @@
     const content = $('#product-page-content'); content.replaceChildren();
     const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'The music lives on.'));
     const copy = el('div', 'dialog-copy'); copy.append(el('p', 'eyebrow', isSample(piece) ? 'EXAMPLE / PREVIEW ONLY' : 'THE TRANSCRIPTION SUITE'));
-    const title = el('h2', '', piece.title); title.id = 'dialog-title'; copy.append(title, el('p', '', piece.artist || 'Armonia Connect'), el('p', '', state.sales.has(piece.id) && piece.description === 'Transcription coming soon. Contact us for details.' ? 'A piece from the Armonia Connect collection.' : (piece.description || 'A piece from the Armonia Connect collection.')));
-    const details = el('div', 'dialog-details'); [['INSTRUMENTS', piece.instrument || 'To be announced'], ['ARRANGEMENT / ARRANGER', piece.arrangement || 'To be announced'], ['YEAR', piece.year || 'To be announced'], ['MARIACHI / ARTIST', piece.artist || 'To be announced'], ['PRICE', isSample(piece) ? 'Not for sale' : (priceFor(piece) || 'Coming soon')], ...(!isSample(piece) ? [['LEVEL', piece.level], ['KEY', piece.key], ['LENGTH', piece.duration], ['PARTS', piece.parts]].filter(([, value]) => typeof value === 'string' && value.trim()) : [])].forEach(([label, value]) => { const item = el('div'); item.append(el('span', '', label), el('strong', '', value)); details.append(item); }); copy.append(details);
-    const actions = el('div', 'dialog-actions');
-    const preview = safeUrl(piece.previewUrl); if (preview && !isSample(piece)) { const link = el('a', 'button button-outline', 'OPEN MUSIC PREVIEW ↗'); link.href = preview; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
-    if (!isSample(piece) && state.sales.has(piece.id)) { const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy); copy.append(el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within one business day.')); }
-    const checkout = safeUrl(piece.checkoutUrl, {external:true}); if (checkout && !isSample(piece) && !state.sales.has(piece.id)) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
-    const favorite = el('button', 'button button-outline', state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'); favorite.type = 'button'; favorite.addEventListener('click', () => { toggleSaved(piece.id); favorite.textContent = state.saved.includes(piece.id) ? 'SAVED ✓' : 'SAVE PIECE +'; }); actions.append(favorite);
-    const ask = el('button', 'button button-dark', isSample(piece) ? 'ASK ABOUT A TRANSCRIPTION ↗' : 'ASK ABOUT THIS PIECE ↗'); ask.type = 'button'; ask.addEventListener('click', () => { document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id === 'product-page'; }); const form = $('#contact-form'); form.elements.type.value = isSample(piece) ? 'Custom transcription' : 'Question about a piece'; if (!isSample(piece)) form.elements.message.value = `Hi Isaak, I'd like to know more about ${piece.title}.`; $('#contact').scrollIntoView({behavior:'smooth'}); setTimeout(() => form.elements.name.focus(), 350); }); actions.append(ask); copy.append(actions);
-    if (!isSample(piece)) {
-      const score = safeUrl(piece.scorePreviewImage);
-      if (score) { const panel = el('div', 'score-preview'); panel.append(el('span', 'preview-label', 'A LOOK AT THE MUSIC')); const scoreImage = el('img'); scoreImage.src = score; scoreImage.alt = `Score preview for ${piece.title}`; scoreImage.loading = 'lazy'; panel.append(scoreImage); copy.append(panel); }
-      const videoId = youtubeId(piece.youtubeUrl);
-      if (videoId) { const panel = el('div', 'piece-video'); panel.append(el('span', 'preview-label', 'HEAR THE ARRANGEMENT'), el('p', '', 'Watch the performance on YouTube.')); videoButton(panel, videoId, piece.title, 'WATCH VIDEO'); copy.append(panel); }
+    const title = el('h2', '', piece.title); title.id = 'dialog-title';
+    copy.append(title, el('p', '', piece.artist || 'Armonia Connect'));
+    if (!isSample(piece) && priceFor(piece)) copy.append(el('p','package-price',priceFor(piece)));
+    const defaultBolerosItems = 'Full Score\nTrios\nVocals\nViolines I, II y III\nTrompetas I, II y III\nArpa\nVihuela\nGuitarra\nGuitarrón';
+    const items = (typeof piece.packageItems === 'string' ? piece.packageItems : piece.id === 'popurri-boleros' ? defaultBolerosItems : '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+    if (items.length) {
+      const included = el('section', 'package-included'); included.append(el('h3', '', "What's included"));
+      const list = el('ul', 'package-list'); items.forEach(item => list.append(el('li', '', item))); included.append(list); copy.append(included);
     }
-    if (isSample(piece)) copy.append(el('p', 'preview-note', 'Example listing only. No real transcription or payment is attached.'));
-    else if (!preview) copy.append(el('p', 'preview-note', 'A music preview has not been added for this piece yet.'));
-    if (!isSample(piece) && !checkout && !state.sales.has(piece.id)) copy.append(el('p', 'preview-note', 'This transcription is coming soon. Online purchase is not available yet; contact us for details.'));
+    const actions = el('div', 'dialog-actions');
+    if (!isSample(piece) && state.sales.has(piece.id)) {
+      const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy);
+      copy.append(actions, el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within one business day.'));
+    } else {
+      const checkout = safeUrl(piece.checkoutUrl, {external:true});
+      if (!isSample(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); }
+      else copy.append(el('p', 'preview-note', isSample(piece) ? 'Example listing only. No purchase is available.' : 'Online purchase is not available yet.'));
+    }
+    const summary = typeof piece.description === 'string' && piece.description.trim();
+    if (summary) { const section = el('section','package-summary'); section.append(el('h3','','Summary'), el('p','',summary)); copy.append(section); }
     grid.append(artwork, copy); content.append(grid);
     document.title = `${piece.title} — Transcription Suite`;
     const recommendations = $('#recommendation-grid'); recommendations.replaceChildren();

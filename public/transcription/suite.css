@@ -43,3 +43,7 @@
 
 /* Replacement quote photos are independently cropped to fill their panel. */
 .quote-collage span.custom-photo{background-size:cover;background-position:center}
+
+/* Product package details */
+.package-included{border-block:1px solid #cfc1af;margin:26px 0;padding:20px 0}.package-included h3,.package-summary h3{font:800 10px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#95877a;margin:0 0 14px}.package-list{margin:0;padding-left:20px;color:#40342b;font:16px/1.8 var(--serif)}.package-summary{border-top:1px solid #cfc1af;margin-top:26px;padding-top:20px}.package-summary p{margin:0;color:#786c5e;font:16px/1.6 var(--serif)}
+.dialog-copy .package-price{font:700 16px var(--sans);color:var(--ink);margin:20px 0}

@@ -69,7 +69,7 @@ dom.window.close();
 const realCatalog = {
   media: { quotePanel1: 'https://example.test/photo.jpg', quotePhotoCreditText: 'PHOTO: ARTIST', quotePhotoCreditUrl: 'https://example.test/credit', screeningYoutubeUrl: 'https://youtu.be/abcdefghijk', screeningTitle: 'Performance title', screeningDescription: 'An arrangement in motion.', heroBackgroundVideo: '/transcription/images/example.mp4' },
   featuredId: 'real-one',
-  pieces: [{ id: 'real-one', title: 'Real piece', instrument: 'Ensemble', sample: false, description: 'A real description', level: 'Advanced', key: 'G major', duration: '3 minutes', parts: 'Full ensemble', scorePreviewImage: '/transcription/images/preview.png', youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk', previewUrl: '', checkoutUrl: '' }],
+  pieces: [{ id: 'real-one', title: 'Real piece', instrument: 'Ensemble', sample: false, description: 'A real description', packageItems:'Full Score\nViolin', level: 'Advanced', key: 'G major', duration: '3 minutes', parts: 'Full ensemble', scorePreviewImage: '/transcription/images/preview.png', youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk', previewUrl: '', checkoutUrl: '' }],
   news: [{ title: 'Group performance', url: 'https://youtube.com/watch?v=abcdefghijk' }, { title: 'Not YouTube', url: 'https://youtube.com.evil.example/watch?v=abcdefghijk' }]
 };
 const mediaDom = new JSDOM(html, { url: 'https://example.test/transcription/?piece=real-one', runScripts: 'outside-only', virtualConsole: console });
@@ -102,13 +102,14 @@ assert.match(find('#screening-player iframe').src, /^https:\/\/www\.youtube-noco
 assert.equal(w.document.querySelector('#news'), null, 'performance journal section is removed');
 assert.equal(find('#product-page').hidden, false);
 assert.equal(find('#catalog').hidden, true);
-assert.match(find('#product-page-content').textContent, /Advanced/);
+assert.doesNotMatch(find('#product-page-content').textContent, /Advanced|ARRANGEMENT \/ ARRANGER|SAVE PIECE|ASK ABOUT THIS PIECE/);
 assert.match(find('#product-page-content').textContent, /BUY FOR \$14\.50/);
 assert.match(find('#product-page-content').textContent, /within one business day/);
-assert.match(find('#product-page-content').textContent, /Full ensemble/);
-assert(find('.score-preview img'));
-find('.piece-video button').click(); assert(find('.piece-video iframe'));
-assert.match(find('#product-page-content').textContent, /ARRANGEMENT \/ ARRANGER/);
+assert.deepEqual([...find('#product-page-content').querySelectorAll('.package-list li')].map(n=>n.textContent), ['Full Score','Violin']);
+assert.match(find('.package-summary').textContent,/A real description/);
+assert.equal(find('#product-page-content').querySelectorAll('button, a.button').length, 1);
+assert.equal(find('.piece-video'), null);
+assert.equal(find('.score-preview'), null);
 assert.equal(errors.length, 0, errors.map(e => e.message).join('\n'));
 mediaDom.window.close();
 // Four replacements remove the original credit; absent custom credit is not invented.
@@ -149,7 +150,8 @@ assert.equal(l.document.querySelector('#product-page').hidden,true);
 liveDom.window.close();
 const detailDom = new JSDOM(html, { url:'https://example.test/transcription/?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console });
 const d = detailDom.window; d.matchMedia=()=>({matches:true}); d.HTMLElement.prototype.scrollIntoView=()=>{}; d.fetch=l.fetch; d.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
-assert.match(d.document.querySelector('#product-page-content').textContent,/coming soon/i);
+assert.match(d.document.querySelector('#product-page-content').textContent,/not available yet/i);
+assert.deepEqual([...d.document.querySelectorAll('.package-list li')].map(n=>n.textContent), ['Full Score','Trios','Vocals','Violines I, II y III','Trompetas I, II y III','Arpa','Vihuela','Guitarra','Guitarrón']);
 assert.match(d.document.querySelector('#product-page-content').textContent,/\$100/);
 assert(![...d.document.querySelectorAll('#product-page-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
 assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').length,4);
