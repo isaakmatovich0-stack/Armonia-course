@@ -170,6 +170,25 @@ assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').l
 detailDom.window.close();
 process.stdout.write('Live catalog, featured and unavailable checkout checks passed.\n');
 
+// A marked piece stays visible but cannot expose either Stripe or external checkout.
+for (const sales of [[], [{piece_id:'real-one',price_cents:1450}]]) {
+  for (const path of ['/transcription/','/transcription/?piece=real-one']) {
+    const soonDom = new JSDOM(html,{url:`https://example.test${path}`,runScripts:'outside-only',virtualConsole:console});
+    const z=soonDom.window; z.matchMedia=()=>({matches:true}); z.HTMLElement.prototype.scrollIntoView=()=>{};
+    const soonCatalog={...realCatalog,media:{},pieces:[{...realCatalog.pieces[0],comingSoon:true,checkoutUrl:'https://example.test/pay'}]};
+    z.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:sales})}:{ok:true,json:async()=>({config:soonCatalog})};
+    z.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(z.document.querySelector('.card-badge').textContent,'COMING SOON');
+    assert.equal(z.document.querySelector('.product-availability').textContent,'COMING SOON');
+    if(path.includes('?')) {
+      assert.match(z.document.querySelector('#product-page-content').textContent,/Coming soon/);
+      assert(![...z.document.querySelectorAll('#product-page-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
+    }
+    soonDom.window.close();
+  }
+}
+process.stdout.write('Per-piece coming-soon display and checkout suppression passed.\n');
+
 // Listening selection and drop accept only known products and validated video IDs.
 const listenDom = new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
 const q=listenDom.window; q.matchMedia=()=>({matches:true}); q.HTMLElement.prototype.scrollIntoView=()=>{};
