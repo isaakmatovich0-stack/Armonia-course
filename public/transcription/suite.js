@@ -85,6 +85,8 @@
   const imageFor = piece => safeUrl(piece.cover) || safeUrl(state.media.defaultCover) || '/transcription/images/studio-editorial.jpg';
   function image(piece, className) { const img = el('img', className); img.src = imageFor(piece); img.alt = piece.sample !== false ? 'Illustrative sample artwork' : `Illustrative artwork for ${piece.title}`; img.loading = 'lazy'; img.addEventListener('error', () => { if (!img.dataset.fallback) { img.dataset.fallback = '1'; img.src = '/transcription/images/studio-editorial.jpg'; } }); return img; }
   const isSample = piece => piece.sample !== false;
+  const isComingSoon = piece => piece.comingSoon === true;
+  const canPurchase = piece => !isSample(piece) && !isComingSoon(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})));
   function updateSavedCount() { $$('.saved-count').forEach(node => node.textContent = String(state.saved.filter(id => state.pieces.some(p => p.id === id)).length)); }
   function toggleSaved(id) { state.saved = state.saved.includes(id) ? state.saved.filter(value => value !== id) : [...state.saved, id]; save(); }
   function showDialog(dialog) { if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', ''); }
@@ -117,10 +119,10 @@
     $('#empty-state').hidden = filtered.length > 0;
     filtered.forEach((piece, index) => {
       const card = el('article', 'product-card');
-      const available = !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})));
+      const available = canPurchase(piece);
       const cover = el('a', `product-image tone-${index % 4}`); cover.href = pieceUrl(piece); cover.setAttribute('aria-label', `View details for ${piece.title}`); cover.append(image(piece));
-      const badge = isSample(piece) ? 'EXAMPLE' : piece.id === 'popurri-boleros' ? 'MOST POPULAR' : (piece.instrument || 'TRANSCRIPTION').toUpperCase();
-      cover.append(el('span', 'card-badge', badge));
+      const badge = isSample(piece) ? 'EXAMPLE' : isComingSoon(piece) ? 'COMING SOON' : piece.id === 'popurri-boleros' ? 'MOST POPULAR' : (piece.instrument || 'TRANSCRIPTION').toUpperCase();
+      cover.append(el('span', isComingSoon(piece) && !isSample(piece) ? 'card-badge coming-soon-badge' : 'card-badge', badge));
       cover.append(el('span', 'card-number', `0${index + 1}`.slice(-2)));
       cover.append(el('span', 'card-title-overlay', piece.title)); cover.append(el('span', 'card-arrow', '↗'));
       const sleeve = el('div', 'sleeve');
@@ -159,13 +161,13 @@
       const list = el('ul', 'package-list'); items.forEach(item => list.append(el('li', '', item))); included.append(list); copy.append(included);
     }
     const actions = el('div', 'dialog-actions');
-    if (!isSample(piece) && state.sales.has(piece.id)) {
+    if (canPurchase(piece) && state.sales.has(piece.id)) {
       const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy);
       copy.append(actions, el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within one business day.'));
     } else {
       const checkout = safeUrl(piece.checkoutUrl, {external:true});
-      if (!isSample(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); }
-      else copy.append(el('p', 'preview-note', isSample(piece) ? 'Example listing only. No purchase is available.' : 'Online purchase is not available yet.'));
+      if (canPurchase(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); }
+      else copy.append(el('p', 'preview-note', isSample(piece) ? 'Example listing only. No purchase is available.' : isComingSoon(piece) ? 'Coming soon. This piece is not available for purchase yet.' : 'Online purchase is not available yet.'));
     }
     const summary = typeof piece.description === 'string' && piece.description.trim();
     if (summary) { const section = el('section','package-summary'); section.append(el('h3','','Summary'), el('p','',summary)); copy.append(section); }
@@ -173,7 +175,7 @@
     document.title = `${piece.title} — Transcription Suite`;
     const recommendations = $('#recommendation-grid'); recommendations.replaceChildren();
     state.pieces.filter(p => p.id !== piece.id).slice(0, 4).forEach(p => {
-      const card = el('article', 'product-card'); const link = el('a', 'recommendation-link'); link.href = pieceUrl(p); link.append(image(p), el('strong', '', p.title), el('span', '', isSample(p) ? 'SAMPLE' : (priceFor(p) || 'COMING SOON'))); card.append(link); recommendations.append(card);
+      const card = el('article', 'product-card'); const link = el('a', 'recommendation-link'); link.href = pieceUrl(p); link.append(image(p), el('strong', '', p.title), el('span', '', isSample(p) ? 'SAMPLE' : isComingSoon(p) ? 'COMING SOON' : (priceFor(p) || 'COMING SOON'))); card.append(link); recommendations.append(card);
     });
     $('#recommendations').hidden = !recommendations.children.length;
   }
@@ -213,7 +215,7 @@
       state.news = Array.isArray(data.news) ? data.news : []; state.featuredId = data.featuredId || ''; configureMedia(data.media);
       const hasExamples = state.pieces.some(isSample); $('.catalog-note > span:last-child').textContent = hasExamples ? 'EXAMPLE CONTENT — YOUR MUSIC COMING SOON' : 'EXPLORE THE ARRANGEMENTS';
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
-      const availableCount = state.pieces.filter(piece => !isSample(piece) && (state.sales.has(piece.id) || Boolean(safeUrl(piece.checkoutUrl, {external:true})))).length;
+      const availableCount = state.pieces.filter(canPurchase).length;
       $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
       renderProducts(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');

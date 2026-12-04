@@ -9,6 +9,8 @@ import publicHandler from '../api/[...slug].js';
 
 const catalog = JSON.parse(await fs.readFile('public/transcription/catalog.json', 'utf8'));
 assert.equal(validateTranscriptionConfig(catalog), null);
+assert.equal(validateTranscriptionConfig({...catalog,pieces:catalog.pieces.map((p,i)=>i ? p : {...p,comingSoon:true})}),null);
+assert.match(validateTranscriptionConfig({...catalog,pieces:catalog.pieces.map((p,i)=>i ? p : {...p,comingSoon:'true'})}),/coming soon/);
 assert.equal(validateTranscriptionConfig({...catalog,media:{...catalog.media,quotePanel1:'/images/example.jpg',quotePhotoCreditText:'PHOTO: ARTIST',quotePhotoCreditUrl:'https://example.test/photo'}}), null);
 assert.match(validateTranscriptionConfig({...catalog,media:{...catalog.media,quotePanel2:'javascript:alert(1)'}}), /HTTPS/);
 assert.equal(validateTranscriptionConfig({...catalog,pieces:catalog.pieces.map((p,i)=>i ? p : {...p,packageItems:'Full Score\nViolines'})}),null);
@@ -83,6 +85,7 @@ const quoteCredit=root.querySelector('[data-group=media][data-key=quotePhotoCred
 const quoteUrl=root.querySelector('[data-group=media][data-key=quotePhotoCreditUrl]'); quoteUrl.value='https://example.test/credit';quoteUrl.dispatchEvent(new w.Event('input',{bubbles:true}));
 root.querySelector('[data-action="add-piece"]').click();
 const newTitle=root.querySelector('[data-group="pieces"][data-index="5"][data-key="title"]'); newTitle.value='A new piece'; newTitle.dispatchEvent(new w.Event('input',{bubbles:true}));
+const comingSoon=root.querySelector('[data-group=pieces][data-index=5][data-key=comingSoon]'); comingSoon.checked=true;comingSoon.dispatchEvent(new w.Event('input',{bubbles:true}));
 const packageField=root.querySelector('[data-group=pieces][data-index=5][data-key=packageItems]'); packageField.value='Full Score\nGuitarra';packageField.dispatchEvent(new w.Event('input',{bubbles:true}));
 const year=root.querySelector('[data-group="pieces"][data-index="5"][data-key="year"]'); year.value='2024';year.dispatchEvent(new w.Event('input',{bubbles:true}));
 const arranger=root.querySelector('[data-group="pieces"][data-index="5"][data-key="arrangement"]'); arranger.value='An arranger';arranger.dispatchEvent(new w.Event('input',{bubbles:true}));
@@ -91,6 +94,7 @@ const newCategory=root.querySelector('[data-group="pieces"][data-index="5"][data
 root.querySelector('[data-action="delete-piece"][data-index="0"]').click();
 const hero=root.querySelector('[data-group="media"][data-key="heroBackgroundImage"]'); hero.value='https://example.test/cover.jpg';hero.dispatchEvent(new w.Event('input',{bubbles:true}));
 root.querySelector('[data-action="save"]').click();await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(saved.config.pieces.at(-1).comingSoon,true);
 assert.equal(saved.config.media.quotePanel1,'https://example.test/photo.jpg'); assert.equal(saved.config.media.quotePhotoCreditText,'PHOTO: ARTIST'); assert.equal(saved.config.media.quotePhotoCreditUrl,'https://example.test/credit'); assert.equal(saved.config.pieces.at(-1).packageItems,'Full Score\nGuitarra'); assert.equal(saved.config.pieces.at(-1).year,'2024'); assert.equal(saved.config.pieces.at(-1).arrangement,'An arranger'); assert.equal(saved.config.pieces.at(-1).youtubeUrl,'https://youtu.be/abcdefghijk'); assert.equal(saved.config.pieces.length,5); assert.equal(saved.config.pieces.at(-1).title,'A new piece'); assert.equal(saved.config.media.heroBackgroundImage,'https://example.test/cover.jpg'); assert.equal(saved.config.featuredId,''); assert.equal(saved.revision,null); assert.match(root.querySelector('.ts-status').textContent,/Saved/);
 assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'));
 dom.window.close();

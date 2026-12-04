@@ -8,6 +8,8 @@ The suite is at `/transcription/`. Use the **Transcription Suite** tab in Armon√
 
 Expand a listing in the admin editor to edit it, or add new entries. Give each a unique, stable `id`, `title`, `artist`, `instrument`, `description`, and `cover` URL. Set `sample` to `false` only for real pieces. `featuredId` should match the ID of the piece to feature. Visitors can search by title, artist, instrument, or description. Put cover images you have permission to use in `public/transcription/images/` and reference them as `/transcription/images/filename.jpg`, or use an HTTPS URL.
 
+To keep a listing published but mark it as **Coming soon**, expand it and check **Mark as coming soon**, then save. Its card and product page show the status and hide purchase options; new Stripe checkout attempts are blocked on the server too. Uncheck and save when ready; the sales settings and global checkout must also be enabled. Already-created Stripe sessions are not cancelled, and direct external checkout URLs remain accessible outside the site; disable or expire those separately if needed. No listings are marked automatically.
+
 The product page shows the package list and summary. Use **What is included** in the admin editor to enter one item per line; use **Summary** for the bottom paragraph. Popurri Boleros has the provided default list until edited. The other packages remain blank until supplied. These fields do not affect the checkout price, which is managed separately under **Manage sales & orders**. No complete paid score should be placed in public storage.
 
 ## Contact and saved pieces
