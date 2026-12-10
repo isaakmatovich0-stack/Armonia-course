@@ -120,6 +120,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
   }
   .kicked-banner.show { display: block; }
 </style>
+<script src="/analytics.js"></script>
 </head>
 <body>
 
@@ -260,6 +261,7 @@ function buildOrderedList(inst) {
       return;
     }
 
+    window.armoniaRecordLessonView?.(lessonId, token);
     document.title = `${foundItem.title} — Armonía Connect`;
     document.getElementById('breadcrumb').innerHTML = `<a href="/course/dashboard.html">Course Library</a> / ${INSTRUMENT_NAMES[foundInst.key] || foundInst.name}`;
     document.getElementById('lessonTitle').textContent = foundItem.title;

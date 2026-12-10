@@ -134,6 +134,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       <div class="tab" data-panel="messages">Messages <span id="messagesTabBadge" class="tab-badge" style="display:none;"></span></div>
       <div class="tab-divider"></div>
       <div class="tab" data-panel="lessons">Lessons</div>
+      <div class="tab" data-panel="analytics">Analytics</div>
       <div class="tab" data-panel="updates">Course Updates <span id="updatesTabBadge" class="tab-badge" style="display:none;"></span></div>
       <div class="tab" data-panel="orders">Store Orders <span id="ordersTabBadge" class="tab-badge" style="display:none;"></span></div>
       <div class="tab" data-panel="products">Products &amp; Prices</div>
@@ -147,6 +148,19 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
       <div class="tab" data-panel="account">Account Settings</div>
     </div>
     <main>
+      <section class="panel" id="panel-analytics">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <h2 style="font-family:var(--font-display);font-size:1.3rem;">Armonia Connect Analytics</h2>
+          <button type="button" id="refreshAnalyticsBtn" style="background:transparent;border:1px solid var(--border-gold);color:var(--gold-light);padding:8px 16px;cursor:pointer;">Refresh</button>
+        </div>
+        <p style="font-size:.85rem;color:var(--text-muted);margin:12px 0 20px;line-height:1.6">Approximate page loads and lesson opens, not unique people or video plays. Refreshes count; privacy settings, blockers and some bots may not. Days use UTC. Counting begins when enabled; earlier views are not included.</p>
+        <div id="analyticsStatus" role="status" style="margin-bottom:18px;color:var(--cream)">Loading analytics…</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px">
+          <div style="border:1px solid var(--border-gold);padding:16px"><h3 style="font-size:1rem;margin-bottom:12px">Views by section</h3><div id="analyticsSections"></div></div>
+          <div style="border:1px solid var(--border-gold);padding:16px"><h3 style="font-size:1rem;margin-bottom:12px">Lesson opens</h3><div id="analyticsLessons"></div></div>
+        </div>
+      </section>
+
       <section class="panel" id="panel-transcription">
         <div id="transcriptionAdmin"><p>Loading transcription editor…</p></div>
         <div id="transcriptionSales"></div>
@@ -852,6 +866,7 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         tab.classList.add('active');
         document.getElementById(`panel-${tab.dataset.panel}`).classList.add('active');
         if (tab.dataset.panel === 'lessons') { loadLessons(); loadResources(); }
+        if (tab.dataset.panel === 'analytics') { loadAnalytics(); }
         if (tab.dataset.panel === 'content') { loadSiteContent(); loadInstrumentCovers(); }
         if (tab.dataset.panel === 'devices') { loadDeviceRequests(); }
         if (tab.dataset.panel === 'account') { loadAccount(); }
@@ -864,6 +879,29 @@ fetch('/api/site-content').then(r => r.json()).then(d => {
         if (tab.dataset.panel === 'transcription') { window.transcriptionAdmin.open(adminFetch); }
       });
     });
+
+    async function loadAnalytics() {
+      const status = document.getElementById('analyticsStatus');
+      const sections = document.getElementById('analyticsSections');
+      const lessons = document.getElementById('analyticsLessons');
+      status.textContent = 'Loading analytics…'; sections.replaceChildren(); lessons.replaceChildren();
+      try {
+        const data = await adminFetch('/api/admin/analytics');
+        status.textContent = `Total page loads: ${data.total.toLocaleString()}  |  Today: ${data.today.toLocaleString()}  |  Last 7 days: ${data.last7Days.toLocaleString()}${data.firstDay ? `  |  Counting since ${data.firstDay} UTC` : '  |  No views recorded yet'}`;
+        const sectionNames = {home:'Main site',course:'Course',store:'Merch store',transcription:'Transcription Suite',other:'Other pages'};
+        function row(box, label, count) {
+          const line = document.createElement('div'); line.style.cssText = 'display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--border-gold);padding:10px 0;line-height:1.45';
+          const name = document.createElement('span'); name.textContent = label;
+          const value = document.createElement('strong'); value.textContent = Number(count).toLocaleString();
+          line.append(name,value); box.append(line);
+        }
+        if (!data.sections.length) sections.textContent = 'No page loads recorded yet.';
+        else data.sections.forEach(item => row(sections,sectionNames[item.section] || 'Other',item.views));
+        if (!data.lessons.length) lessons.textContent = 'No lesson opens recorded yet.';
+        else data.lessons.forEach(item => row(lessons, `${item.title} · ${item.instrument}`, item.views));
+      } catch { status.textContent = 'Could not load analytics. Please retry.'; }
+    }
+    document.getElementById('refreshAnalyticsBtn').addEventListener('click', loadAnalytics);
 
     async function loadStoreViews() {
       const box = document.getElementById('storeViews');
