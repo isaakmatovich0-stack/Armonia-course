@@ -115,6 +115,7 @@ export function page({ title, description, eyebrow, heading, body, current = '' 
 </footer>
 ${current === 'contact' ? CONTACT_SCRIPT : ''}
 <script defer src="/store/views.js"></script>
+<script defer src="/analytics.js"></script>
 </body>
 </html>`;
 }

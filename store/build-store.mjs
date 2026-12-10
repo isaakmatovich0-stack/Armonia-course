@@ -1020,6 +1020,7 @@ function renderPage(config, { licenses } = {}) {
   </div>
 </noscript>
 <script defer src="/store/views.js"></script>
+<script defer src="/analytics.js"></script>
 <script defer src="/store/photo-cutout.js"></script>
 <script type="module" src="/store/live.js"></script>
 <script type="module" src="/store/frontend.js"></script>

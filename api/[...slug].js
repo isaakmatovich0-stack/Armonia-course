@@ -16,6 +16,7 @@ import { TRANSCRIPTION_KEY, validateTranscriptionConfig } from '../lib/transcrip
 import Stripe from 'stripe';
 import { salesConfigured, startTranscriptionCheckout, SALES_BUCKET, isOrderId, isPieceId } from '../lib/transcription-sales.js';
 import crypto from 'node:crypto';
+import { recordAnalytics } from '../lib/site-analytics.js';
 import { reconcileTranscriptionOrders } from '../lib/transcription-reconcile.js';
 import { sendTranscriptionDeliveryEmail, sendTranscriptionReconciliationAlert } from '../lib/email.js';
 
@@ -97,6 +98,13 @@ export default async function handler(req, res) {
     catch { return res.status(500).json({ error: 'The transcription collection could not be read.' }); }
   }
 
+  if (route === 'analytics-view') {
+    if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed.'});
+    res.setHeader('Cache-Control','no-store');
+    try { const result = await recordAnalytics({req,db:supabase,section:req.body?.section}); return res.status(result.rejected ? 400 : 200).json({ok:!result.rejected}); }
+    catch { return res.status(503).json({error:'Analytics temporarily unavailable.'}); }
+  }
+
   // site-content is public (no login) — everything else below requires a session.
   if (route === 'site-content') {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -110,6 +118,13 @@ export default async function handler(req, res) {
   const session = await requireSession(req);
   if (session.error) {
     return res.status(session.status).json({ error: session.error, kicked: !!session.kicked });
+  }
+
+  if (route === 'analytics-lesson') {
+    if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed.'});
+    res.setHeader('Cache-Control','no-store');
+    try { const result = await recordAnalytics({req,db:supabase,section:'lesson',lessonId:req.body?.lessonId}); return res.status(result.rejected ? 400 : 200).json({ok:!result.rejected}); }
+    catch { return res.status(503).json({error:'Analytics temporarily unavailable.'}); }
   }
 
   // ── /api/profile ──

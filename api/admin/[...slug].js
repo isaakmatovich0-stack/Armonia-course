@@ -13,6 +13,7 @@
 
 import { requireAdmin } from '../../lib/requireAdmin.js';
 import { readStoreViews } from '../../lib/store/views.js';
+import { readAnalytics } from '../../lib/site-analytics.js';
 import { TRANSCRIPTION_KEY, validateTranscriptionConfig } from '../../lib/transcription-config.js';
 import { SALES_BUCKET, MANUAL_DELIVERY, salesConfigured, isPieceId, isOrderId, newAssetPath, readPublicCatalog } from '../../lib/transcription-sales.js';
 import { supabase } from '../../lib/supabase.js';
@@ -124,6 +125,13 @@ export default async function handler(req, res) {
   // ══════════════ Everything below requires a valid admin token ══════════════
   const admin = requireAdmin(req);
   if (admin.error) return res.status(admin.status).json({ error: admin.error });
+
+  if (route === 'analytics') {
+    if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed.'});
+    res.setHeader('Cache-Control','no-store');
+    try { return res.status(200).json(await readAnalytics(supabase)); }
+    catch { return res.status(503).json({error:'Analytics are temporarily unavailable.'}); }
+  }
 
   if (route === 'store-views') {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
