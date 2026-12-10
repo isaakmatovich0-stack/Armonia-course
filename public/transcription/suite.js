@@ -174,7 +174,7 @@
     grid.append(artwork, copy); content.append(grid);
     document.title = `${piece.title} — Transcription Suite`;
     const recommendations = $('#recommendation-grid'); recommendations.replaceChildren();
-    state.pieces.filter(p => p.id !== piece.id).slice(0, 4).forEach(p => {
+    state.pieces.filter(p => p.id !== piece.id).slice(0, 3).forEach(p => {
       const card = el('article', 'product-card'); const link = el('a', 'recommendation-link'); link.href = pieceUrl(p); link.append(image(p), el('strong', '', p.title), el('span', '', isSample(p) ? 'SAMPLE' : isComingSoon(p) ? 'COMING SOON' : (priceFor(p) || 'COMING SOON'))); card.append(link); recommendations.append(card);
     });
     $('#recommendations').hidden = !recommendations.children.length;
