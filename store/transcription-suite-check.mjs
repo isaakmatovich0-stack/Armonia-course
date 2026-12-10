@@ -36,7 +36,7 @@ await new Promise(resolve => setTimeout(resolve, 10));
 const $ = selector => window.document.querySelector(selector);
 const $$ = selector => [...window.document.querySelectorAll(selector)];
 assert.equal($('.announcement .home-link').getAttribute('href'), '/', 'a visible home link is available above the suite');
-const tickerGroups = $$('.ticker-track .ticker-group');
+const tickerGroups = $$('main > .ticker .ticker-group');
 assert.equal(tickerGroups.length, 2);
 assert.equal(tickerGroups[0].innerHTML, tickerGroups[1].innerHTML, 'ticker repeats identical full-width groups for a seamless loop');
 assert.equal(tickerGroups[0].children.length, 8);
@@ -166,7 +166,12 @@ assert.match(d.document.querySelector('#product-page-content').textContent,/not 
 assert.deepEqual([...d.document.querySelectorAll('.package-list li')].map(n=>n.textContent), ['Full Score','Trios','Vocals','Violines I, II y III','Trompetas I, II y III','Arpa','Vihuela','Guitarra','Guitarrón']);
 assert.match(d.document.querySelector('#product-page-content').textContent,/\$100/);
 assert(![...d.document.querySelectorAll('#product-page-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
-assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').length,4);
+assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').length,3);
+assert(![...d.document.querySelectorAll('#recommendation-grid a')].some(a=>a.href.includes('piece=popurri-boleros')));
+assert.equal(d.document.querySelector('.product-return a').getAttribute('href'),'/transcription/#catalog');
+assert(d.document.querySelector('#recommendations').compareDocumentPosition(d.document.querySelector('.product-return')) & d.Node.DOCUMENT_POSITION_FOLLOWING);
+const productTickers=[...d.document.querySelectorAll('#product-page .product-ticker')];
+assert.equal(productTickers.length,2); for(const ticker of productTickers) { assert.equal(ticker.getAttribute('aria-hidden'),'true'); assert.equal(ticker.querySelectorAll('.ticker-group').length,2); assert.equal(ticker.children[0].children[0].innerHTML,ticker.children[0].children[1].innerHTML); }
 detailDom.window.close();
 process.stdout.write('Live catalog, featured and unavailable checkout checks passed.\n');
 
@@ -208,7 +213,7 @@ assert.match(q.document.querySelector('#screening-player').textContent,/Recordin
 listenDom.window.close();
 const unknownDom=new JSDOM(html,{url:'https://example.test/transcription/?piece=unknown',runScripts:'outside-only',virtualConsole:console});
 const u=unknownDom.window;u.matchMedia=()=>({matches:true});u.HTMLElement.prototype.scrollIntoView=()=>{};u.fetch=q.fetch;u.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
-assert.match(u.document.querySelector('#product-page-content').textContent,/Score not found/); assert.equal(u.document.querySelector('#recommendations').hidden,true); unknownDom.window.close();
+assert.match(u.document.querySelector('#product-page-content').textContent,/Score not found/); assert.equal(u.document.querySelector('#recommendations').hidden,true); assert.equal(u.document.querySelector('.product-return a').getAttribute('href'),'/transcription/#catalog'); unknownDom.window.close();
 const formDom=new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
 const f=formDom.window;f.matchMedia=()=>({matches:true});f.HTMLElement.prototype.scrollIntoView=()=>{};f.fetch=q.fetch;
 f.eval(script.replace(/function mail\(subject, body\) \{[^\n]+\}/, 'function mail(subject, body) { window.sentMail = {subject, body}; }'));

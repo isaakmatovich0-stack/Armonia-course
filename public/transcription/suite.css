@@ -50,3 +50,13 @@
 
 /* Distinct but understated availability label for unreleased scores. */
 .card-badge.coming-soon-badge{background:#79372b;color:#fff2dc;border:1px solid #e0b67c;letter-spacing:.12em}
+
+/* Product-detail interludes and return to the collection. */
+.product-page .product-ticker{margin-top:64px;background:#e3be87;color:#553124;border-block:1px solid #d2ac77}
+.product-ticker .ticker-track{animation-duration:64s}
+.product-page .product-ticker-reverse{margin-top:54px;background:#3c241d;color:#f4dfbe;border-color:#51382a}
+.product-ticker-reverse b{color:#d6a96e}.product-ticker-reverse .ticker-track{animation-direction:reverse}
+.product-page .recommendations{margin-top:70px}
+.product-return{display:flex;justify-content:center;margin-top:48px}
+.product-return-button{justify-content:center;gap:16px}
+@media(max-width:800px){.product-page .product-ticker{margin-top:42px}.product-page .recommendations{margin-top:48px}.product-return{margin-top:36px}.product-page .product-ticker-reverse{margin-top:42px}}
