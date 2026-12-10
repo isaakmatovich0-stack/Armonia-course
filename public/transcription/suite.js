@@ -149,7 +149,7 @@
   const pieceUrl = piece => `/transcription/?piece=${encodeURIComponent(piece.id)}`;
   function openPiece(piece) {
     const content = $('#product-page-content'); content.replaceChildren();
-    const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'The music lives on.'));
+    const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'Armonia Connect'));
     const copy = el('div', 'dialog-copy'); copy.append(el('p', 'eyebrow', isSample(piece) ? 'EXAMPLE / PREVIEW ONLY' : 'THE TRANSCRIPTION SUITE'));
     const title = el('h2', '', piece.title); title.id = 'dialog-title';
     copy.append(title, el('p', '', piece.artist || 'Armonia Connect'));
