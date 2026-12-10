@@ -13,6 +13,7 @@ assert.deepEqual(liveCatalog.pieces.map(p=>[p.id,p.priceLabel]),[
 ]);
 assert.match(html, /mariachisoldemexico\.com\/epk/, 'press-kit photo is credited');
 assert(!/THE SPOTLIGHT|A CLOSER LOOK|href="#featured"/i.test(html));
+assert.doesNotMatch(html + script, /for the music\.\s*for the musicians|for the music · for the musicians|the music lives on/i, 'retired phrases do not appear in the transcription suite');
 const css = await readFile('public/transcription/suite.css', 'utf8');
 assert.match(css, /\.ticker-group\{[^}]*min-width:100vw/);
 assert.match(css, /animation:marquee 64s linear infinite/);
@@ -113,6 +114,7 @@ find('#screening-player button').click();
 assert.match(find('#screening-player iframe').src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk\?/);
 assert.equal(w.document.querySelector('#news'), null, 'performance journal section is removed');
 assert.equal(find('#product-page').hidden, false);
+assert.equal(find('.dialog-image-label').textContent,'Armonia Connect');
 assert.equal(find('#catalog').hidden, true);
 assert.doesNotMatch(find('#product-page-content').textContent, /Advanced|ARRANGEMENT \/ ARRANGER|SAVE PIECE|ASK ABOUT THIS PIECE/);
 assert.match(find('#product-page-content').textContent, /BUY FOR \$14\.50/);
