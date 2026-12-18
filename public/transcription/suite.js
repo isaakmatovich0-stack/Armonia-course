@@ -64,7 +64,13 @@
     if (customPhotos && creditText && creditUrl) {
       const link = $('a', photoCredit); link.textContent = creditText; link.href = creditUrl; photoCredit.hidden = false;
     } else { photoCredit.hidden = true; }
-    const logo = safeUrl(media.brandLogo); if (logo) $$('.brand img, .record-label img').forEach(img => { img.src = logo; });
+    const logo = safeUrl(media.brandLogo); if (logo) $$('.brand img, .record-default-logo').forEach(img => { img.src = logo; });
+    const recordImage = safeUrl(media.heroRecordImage);
+    if (recordImage) {
+      const image = $('.record-custom-image'); const label = $('.hero-record-link .record-label');
+      image.addEventListener('error', () => { image.hidden = true; label.classList.remove('has-custom-image'); }, {once:true});
+      image.src = recordImage; image.hidden = false; label.classList.add('has-custom-image');
+    }
     const favicon = safeUrl(media.favicon); if (favicon) $('link[rel=icon]').href = favicon;
     const stage = $('#screening-player'); const id = youtubeId(media.screeningYoutubeUrl);
     if (id) {
@@ -147,6 +153,15 @@
     });
   }
   const pieceUrl = piece => `/transcription/?piece=${encodeURIComponent(piece.id)}`;
+  function renderHeroRecord() {
+    const piece = state.pieces.find(item => item.id === state.featuredId) || state.pieces[0];
+    if (!piece) return;
+    const link = $('#hero-record-link'), label = $('#hero-feature-label');
+    link.href = pieceUrl(piece); label.href = pieceUrl(piece);
+    link.setAttribute('aria-label', `View featured arrangement: ${piece.title}`);
+    $('#hero-feature-title').textContent = piece.title;
+    label.hidden = false;
+  }
   function openPiece(piece) {
     const content = $('#product-page-content'); content.replaceChildren();
     const grid = el('div', 'dialog-grid'); const artwork = el('div', 'dialog-image'); artwork.append(image(piece), el('span', 'dialog-image-label', 'Armonia Connect'));
@@ -217,7 +232,7 @@
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
       const availableCount = state.pieces.filter(canPurchase).length;
       $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
-      renderProducts(); updateSavedCount();
+      renderProducts(); renderHeroRecord(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');
       if (requestedId !== null) {
         document.querySelectorAll('main > section, main > div.ticker').forEach(node => { node.hidden = node.id !== 'product-page'; });
