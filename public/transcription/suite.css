@@ -60,3 +60,18 @@
 .product-return{display:flex;justify-content:center;margin-top:48px}
 .product-return-button{justify-content:center;gap:16px}
 @media(max-width:800px){.product-page .product-ticker{margin-top:42px}.product-page .recommendations{margin-top:48px}.product-return{margin-top:36px}.product-page .product-ticker-reverse{margin-top:42px}}
+
+
+
+/* The hero record links to the featured arrangement without changing hero copy. */
+.hero-record-link{position:absolute;width:64%;aspect-ratio:1;top:17%;left:-9%;z-index:2;display:block;border-radius:50%}
+.hero-record-link .record{position:relative;display:block;top:auto;left:auto;width:100%}
+.hero-record-link:focus-visible,.hero-feature-label:focus-visible{outline:3px solid #f7dbab;outline-offset:5px}
+.hero-feature-label{position:absolute;z-index:3;right:0;bottom:0;display:flex;gap:12px;align-items:center;max-width:70%;padding:13px 15px;background:#251713e8;color:#f8efdd;border:1px solid #d4ad79}
+.hero-feature-arrow{font:32px/1 var(--serif);color:#e6bb7c}.hero-feature-kicker{display:block;font:800 9px/1.4 var(--sans);letter-spacing:.12em;color:#eac99a}.hero-feature-label strong{display:block;font:400 19px/1.15 var(--serif);overflow-wrap:anywhere;margin-top:5px}
+@media(max-width:480px){.hero-feature-label{max-width:78%;padding:10px}.hero-feature-label strong{font-size:16px}.hero-feature-kicker{font-size:8px}}
+
+/* Uploaded artwork fills the round label without altering the vinyl. */
+.hero-record-link .record-label{overflow:hidden}
+.hero-record-link .record-label .record-custom-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:normal;filter:none}
+.hero-record-link .record-label.has-custom-image .record-default-logo,.hero-record-link .record-label.has-custom-image .record-default-text{display:none}
