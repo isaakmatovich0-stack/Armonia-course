@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/transcriptions",
+      "destination": "/transcription/index.html"
+    },
+    {
       "source": "/store/shipping",
       "destination": "/store/shipping.html"
     },
@@ -15,6 +19,21 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/transcription",
+      "destination": "/transcriptions",
+      "permanent": true
+    },
+    {
+      "source": "/transcription/",
+      "destination": "/transcriptions",
+      "permanent": true
+    },
+    {
+      "source": "/transcriptions/",
+      "destination": "/transcriptions",
+      "permanent": true
+    },
     {
       "source": "/shop",
       "destination": "/store/",

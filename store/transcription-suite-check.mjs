@@ -27,7 +27,7 @@ const catalog = {media:{defaultCover:'/transcription/images/instruments-editoria
 const errors = [];
 const console = new VirtualConsole();
 console.on('jsdomError', error => errors.push(error));
-const dom = new JSDOM(html, { url: 'https://example.test/transcription/', runScripts: 'outside-only', virtualConsole: console });
+const dom = new JSDOM(html, { url: 'https://example.test/transcriptions', runScripts: 'outside-only', virtualConsole: console });
 const { window } = dom;
 window.fetch = async () => ({ ok: true, json: async () => ({config: catalog}) });
 window.matchMedia = () => ({ matches: true });
@@ -93,7 +93,7 @@ const realCatalog = {
   pieces: [{ id: 'real-one', title: 'Real piece', instrument: 'Ensemble', sample: false, description: 'A real description', packageItems:'Full Score\nViolin', level: 'Advanced', key: 'G major', duration: '3 minutes', parts: 'Full ensemble', scorePreviewImage: '/transcription/images/preview.png', youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk', previewUrl: '', checkoutUrl: '' }],
   news: [{ title: 'Group performance', url: 'https://youtube.com/watch?v=abcdefghijk' }, { title: 'Not YouTube', url: 'https://youtube.com.evil.example/watch?v=abcdefghijk' }]
 };
-const mediaDom = new JSDOM(html, { url: 'https://example.test/transcription/?piece=real-one', runScripts: 'outside-only', virtualConsole: console });
+const mediaDom = new JSDOM(html, { url: 'https://example.test/transcriptions?piece=real-one', runScripts: 'outside-only', virtualConsole: console });
 const w = mediaDom.window;
 w.fetch = async url => ({ ok: true, json: async () => String(url).includes('transcription-sales') ? ({products:[{piece_id:'real-one',price_cents:1450}]}) : ({config: realCatalog}) });
 w.matchMedia = () => ({ matches: false });
@@ -136,7 +136,7 @@ assert.equal(find('.score-preview'), null);
 assert.equal(errors.length, 0, errors.map(e => e.message).join('\n'));
 mediaDom.window.close();
 // Four replacements remove the original credit; absent custom credit is not invented.
-const allPhotoDom = new JSDOM(html, { url:'https://example.test/transcription/', runScripts:'outside-only', virtualConsole:console });
+const allPhotoDom = new JSDOM(html, { url:'https://example.test/transcriptions', runScripts:'outside-only', virtualConsole:console });
 const photoWindow=allPhotoDom.window; photoWindow.matchMedia=()=>({matches:true});
 photoWindow.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:{...catalog,media:{quotePanel1:'/1.jpg',quotePanel2:'/2.jpg',quotePanel3:'/3.jpg',quotePanel4:'/4.jpg'}}})};
 photoWindow.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
@@ -149,7 +149,7 @@ process.stdout.write('Transcription media configuration passed.\n');
 // A browser may start a fresh attempt only after the server confirms that its
 // previous Stripe session expired unpaid; generic errors retain the same ID.
 for (const expired of [true,false]) {
-  const checkoutDom=new JSDOM(html,{url:'https://example.test/transcription/?piece=real-one',runScripts:'outside-only',virtualConsole:console});
+  const checkoutDom=new JSDOM(html,{url:'https://example.test/transcriptions?piece=real-one',runScripts:'outside-only',virtualConsole:console});
   const x=checkoutDom.window;x.matchMedia=()=>({matches:true});x.HTMLElement.prototype.scrollIntoView=()=>{};
   Object.defineProperty(x.crypto,'randomUUID',{value:()=> 'a1111111-1111-4111-8111-111111111111'});
   const key='armonia-transcription-checkout/real-one';x.sessionStorage.setItem(key,'b1111111-1111-4111-8111-111111111111');
@@ -160,7 +160,7 @@ for (const expired of [true,false]) {
 }
 process.stdout.write('Expired checkout browser reset safety passed.\n');
 
-const liveDom = new JSDOM(html, { url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console });
+const liveDom = new JSDOM(html, { url:'https://example.test/transcriptions',runScripts:'outside-only',virtualConsole:console });
 const l = liveDom.window; l.matchMedia=()=>({matches:true}); l.HTMLElement.prototype.scrollIntoView=()=>{};
 l.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:liveCatalog})};
 l.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
@@ -171,7 +171,7 @@ assert([...l.document.querySelectorAll('.product-availability')].every(n => n.te
 assert.match(l.document.querySelector('#collection-availability').textContent,/cannot be purchased yet/i);
 assert.equal(l.document.querySelector('#product-page').hidden,true);
 liveDom.window.close();
-const detailDom = new JSDOM(html, { url:'https://example.test/transcription/?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console });
+const detailDom = new JSDOM(html, { url:'https://example.test/transcriptions?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console });
 const d = detailDom.window; d.matchMedia=()=>({matches:true}); d.HTMLElement.prototype.scrollIntoView=()=>{}; d.fetch=l.fetch; d.eval(script); await new Promise(resolve=>setTimeout(resolve,10));
 assert.match(d.document.querySelector('#product-page-content').textContent,/not available yet/i);
 assert.deepEqual([...d.document.querySelectorAll('.package-list li')].map(n=>n.textContent), ['Full Score','Trios','Vocals','Violines I, II y III','Trompetas I, II y III','Arpa','Vihuela','Guitarra','Guitarrón']);
@@ -179,7 +179,7 @@ assert.match(d.document.querySelector('#product-page-content').textContent,/\$10
 assert(![...d.document.querySelectorAll('#product-page-content button,a')].some(x=>/BUY FOR|PURCHASE PIECE/.test(x.textContent)));
 assert.equal(d.document.querySelectorAll('#recommendation-grid .product-card').length,3);
 assert(![...d.document.querySelectorAll('#recommendation-grid a')].some(a=>a.href.includes('piece=popurri-boleros')));
-assert.equal(d.document.querySelector('.product-return a').getAttribute('href'),'/transcription/#catalog');
+assert.equal(d.document.querySelector('.product-return a').getAttribute('href'),'/transcriptions#catalog');
 assert(d.document.querySelector('#recommendations').compareDocumentPosition(d.document.querySelector('.product-return')) & d.Node.DOCUMENT_POSITION_FOLLOWING);
 const productTickers=[...d.document.querySelectorAll('#product-page .product-ticker')];
 assert.equal(productTickers.length,2); for(const ticker of productTickers) { assert.equal(ticker.getAttribute('aria-hidden'),'true'); assert.equal(ticker.querySelectorAll('.ticker-group').length,2); assert.equal(ticker.children[0].children[0].innerHTML,ticker.children[0].children[1].innerHTML); }
@@ -188,7 +188,7 @@ process.stdout.write('Live catalog, featured and unavailable checkout checks pas
 
 // A marked piece stays visible but cannot expose either Stripe or external checkout.
 for (const sales of [[], [{piece_id:'real-one',price_cents:1450}]]) {
-  for (const path of ['/transcription/','/transcription/?piece=real-one']) {
+  for (const path of ['/transcriptions','/transcriptions?piece=real-one']) {
     const soonDom = new JSDOM(html,{url:`https://example.test${path}`,runScripts:'outside-only',virtualConsole:console});
     const z=soonDom.window; z.matchMedia=()=>({matches:true}); z.HTMLElement.prototype.scrollIntoView=()=>{};
     const soonCatalog={...realCatalog,media:{},pieces:[{...realCatalog.pieces[0],comingSoon:true,checkoutUrl:'https://example.test/pay'}]};
@@ -206,7 +206,7 @@ for (const sales of [[], [{piece_id:'real-one',price_cents:1450}]]) {
 process.stdout.write('Per-piece coming-soon display and checkout suppression passed.\n');
 
 // Listening selection and drop accept only known products and validated video IDs.
-const listenDom = new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+const listenDom = new JSDOM(html,{url:'https://example.test/transcriptions',runScripts:'outside-only',virtualConsole:console});
 const q=listenDom.window; q.matchMedia=()=>({matches:true}); q.HTMLElement.prototype.scrollIntoView=()=>{};
 const listenCatalog={...realCatalog,media:{},pieces:[realCatalog.pieces[0],{id:'missing',title:'No recording',sample:false,youtubeUrl:'https://youtube.com.evil.example/watch?v=abcdefghijk'}]};
 q.fetch=async url=>String(url).includes('transcription-sales')?{ok:true,json:async()=>({products:[]})}:{ok:true,json:async()=>({config:listenCatalog})};
@@ -222,10 +222,10 @@ assert(q.document.querySelector('#screening-player iframe'));
 const dockDrop=new q.Event('drop',{bubbles:true,cancelable:true}); Object.defineProperty(dockDrop,'dataTransfer',{value:{getData:()=> 'missing'}}); q.document.querySelector('#record-drop-dock').dispatchEvent(dockDrop);
 assert.match(q.document.querySelector('#screening-player').textContent,/Recording coming soon/);
 listenDom.window.close();
-const unknownDom=new JSDOM(html,{url:'https://example.test/transcription/?piece=unknown',runScripts:'outside-only',virtualConsole:console});
+const unknownDom=new JSDOM(html,{url:'https://example.test/transcriptions?piece=unknown',runScripts:'outside-only',virtualConsole:console});
 const u=unknownDom.window;u.matchMedia=()=>({matches:true});u.HTMLElement.prototype.scrollIntoView=()=>{};u.fetch=q.fetch;u.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
-assert.match(u.document.querySelector('#product-page-content').textContent,/Score not found/); assert.equal(u.document.querySelector('#recommendations').hidden,true); assert.equal(u.document.querySelector('.product-return a').getAttribute('href'),'/transcription/#catalog'); unknownDom.window.close();
-const formDom=new JSDOM(html,{url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+assert.match(u.document.querySelector('#product-page-content').textContent,/Score not found/); assert.equal(u.document.querySelector('#recommendations').hidden,true); assert.equal(u.document.querySelector('.product-return a').getAttribute('href'),'/transcriptions#catalog'); unknownDom.window.close();
+const formDom=new JSDOM(html,{url:'https://example.test/transcriptions',runScripts:'outside-only',virtualConsole:console});
 const f=formDom.window;f.matchMedia=()=>({matches:true});f.HTMLElement.prototype.scrollIntoView=()=>{};f.fetch=q.fetch;
 f.eval(script.replace(/function mail\(subject, body\) \{[^\n]+\}/, 'function mail(subject, body) { window.sentMail = {subject, body}; }'));
 await new Promise(resolve=>setTimeout(resolve,10)); const form=f.document.querySelector('#contact-form');
@@ -236,7 +236,7 @@ process.stdout.write('Listening, invalid selection and request form passed.\n');
 
 // Hero record links to the selected piece, with safe text and a neutral empty fallback.
 async function featureCheck(config, sales = []) {
-  const d = new JSDOM(html, {url:'https://example.test/transcription/',runScripts:'outside-only',virtualConsole:console});
+  const d = new JSDOM(html, {url:'https://example.test/transcriptions',runScripts:'outside-only',virtualConsole:console});
   const w = d.window; w.matchMedia = () => ({matches:true}); w.HTMLElement.prototype.scrollIntoView = () => {};
   w.fetch = async url => ({ok:true,json:async()=>String(url).includes('transcription-sales') ? {products:sales} : {config}});
   w.eval(script); await new Promise(resolve=>setTimeout(resolve,10)); return d;
@@ -267,7 +267,7 @@ process.stdout.write('Featured hero record link, selection, safe text and empty 
 
 // The external payment link opens securely and explains manual delivery.
 const externalCatalog = {...realCatalog,media:{},pieces:[{...realCatalog.pieces[0],id:'popurri-boleros',checkoutUrl:'https://buy.stripe.com/test-public-link',sample:false}]};
-const externalDom = new JSDOM(html,{url:'https://example.test/transcription/?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console});
+const externalDom = new JSDOM(html,{url:'https://example.test/transcriptions?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console});
 const ew=externalDom.window;ew.matchMedia=()=>({matches:true});ew.HTMLElement.prototype.scrollIntoView=()=>{};
 ew.fetch=async url=>({ok:true,json:async()=>String(url).includes('transcription-sales')?{products:[]}:{config:externalCatalog}});
 ew.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
