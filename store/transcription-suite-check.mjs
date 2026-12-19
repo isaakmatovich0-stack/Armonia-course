@@ -263,3 +263,18 @@ h=heroDom.window.document;assert.equal(h.querySelector('#hero-feature-title').te
 heroDom=await featureCheck({...heroCatalog,featuredId:'missing',pieces:[]});
 h=heroDom.window.document;assert.equal(h.querySelector('#hero-feature-label').hidden,true);assert.match(h.querySelector('#hero-record-link').getAttribute('href'),/#catalog/);heroDom.window.close();
 process.stdout.write('Featured hero record link, selection, safe text and empty state passed.\n');
+
+// The external payment link opens securely and explains manual delivery.
+const externalCatalog = {...realCatalog,media:{},pieces:[{...realCatalog.pieces[0],id:'popurri-boleros',checkoutUrl:'https://buy.stripe.com/test-public-link',sample:false}]};
+const externalDom = new JSDOM(html,{url:'https://example.test/transcription/?piece=popurri-boleros',runScripts:'outside-only',virtualConsole:console});
+const ew=externalDom.window;ew.matchMedia=()=>({matches:true});ew.HTMLElement.prototype.scrollIntoView=()=>{};
+ew.fetch=async url=>({ok:true,json:async()=>String(url).includes('transcription-sales')?{products:[]}:{config:externalCatalog}});
+ew.eval(script);await new Promise(resolve=>setTimeout(resolve,10));
+const externalLink=ew.document.querySelector('#product-page-content a.button');
+assert.equal(externalLink.href,'https://buy.stripe.com/test-public-link');assert.equal(externalLink.target,'_blank');assert.match(externalLink.rel,/noopener/);
+assert.match(ew.document.querySelector('.dialog-delivery-note').textContent,/within 1–2 business days/);
+assert.match(ew.document.querySelector('#collection-availability').textContent,/within 1–2 business days/);
+externalDom.window.close();
+const thankYou=await readFile('public/transcription/thank-you.html','utf8');
+assert.match(thankYou,/If your payment was successful/);assert.match(thankYou,/address you entered at checkout within 1–2 business days/);
+process.stdout.write('External Stripe link and delivery confirmation copy passed.\n');

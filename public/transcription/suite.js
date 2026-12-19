@@ -181,7 +181,7 @@
       copy.append(actions, el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within 1–2 business days.'));
     } else {
       const checkout = safeUrl(piece.checkoutUrl, {external:true});
-      if (canPurchase(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); }
+      if (canPurchase(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); if (piece.id === 'popurri-boleros') copy.append(el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within 1–2 business days.')); }
       else copy.append(el('p', 'preview-note', isSample(piece) ? 'Example listing only. No purchase is available.' : isComingSoon(piece) ? 'Coming soon. This piece is not available for purchase yet.' : 'Online purchase is not available yet.'));
     }
     const summary = typeof piece.description === 'string' && piece.description.trim();
@@ -231,7 +231,7 @@
       const hasExamples = state.pieces.some(isSample); $('.catalog-note > span:last-child').textContent = hasExamples ? 'EXAMPLE CONTENT — YOUR MUSIC COMING SOON' : 'EXPLORE THE ARRANGEMENTS';
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
       const available = state.pieces.filter(canPurchase);
-      const nativeAvailable = available.some(piece => state.sales.has(piece.id));
+      const nativeAvailable = available.some(piece => state.sales.has(piece.id) || piece.id === 'popurri-boleros');
       $('#collection-availability').textContent = nativeAvailable ? 'Browse available arrangements. After successful payment, your purchase will be emailed to the address used at checkout within 1–2 business days.' : available.length ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
       renderProducts(); renderHeroRecord(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');
