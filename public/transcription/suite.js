@@ -152,7 +152,7 @@
       card.append(sleeve, info, bottom, listen); grid.append(card);
     });
   }
-  const pieceUrl = piece => `/transcription/?piece=${encodeURIComponent(piece.id)}`;
+  const pieceUrl = piece => `/transcriptions?piece=${encodeURIComponent(piece.id)}`;
   function renderHeroRecord() {
     const piece = state.pieces.find(item => item.id === state.featuredId) || state.pieces[0];
     if (!piece) return;

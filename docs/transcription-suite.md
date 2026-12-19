@@ -1,6 +1,6 @@
 # Transcription Suite content guide
 
-The suite is at `/transcription/`. Use the **Transcription Suite** tab in Armonía Admin to edit images, products, the featured piece, and videos. Save all changes to publish. The authenticated API stores the configuration in the existing `site_content` table, with stale-write protection. `public/transcription/catalog.json` supplies the five coming-soon listings until the first save. If the database is unavailable, the collection shows an error instead of silently reverting to examples.
+The suite is at `/transcriptions`. Use the **Transcription Suite** tab in Armonía Admin to edit images, products, the featured piece, and videos. Save all changes to publish. The authenticated API stores the configuration in the existing `site_content` table, with stale-write protection. `public/transcription/catalog.json` supplies the five coming-soon listings until the first save. If the database is unavailable, the collection shows an error instead of silently reverting to examples.
 
 > Manual digital sales remain disabled until the production checkout prerequisites are complete. See [transcription sales setup](transcription-sales-setup.md) for prerequisites and operational limitations.
 
@@ -28,7 +28,7 @@ In the admin image and video sections (stored in the `media` object):
 - `heroBackgroundImage` and `screeningBackgroundImage` accept site-relative or HTTPS image URLs to replace the illustrative backgrounds.
 - `heroBackgroundVideo` accepts an HTTPS URL or a site-relative URL to a video file (such as an MP4). It is decorative, muted, and looping; autoplay may be blocked by the browser and reduced-motion visitors see the image fallback. Do not put a YouTube page URL here. Keep video sizes reasonable and use media you are authorized to publish.
 
-Each score has a shareable URL `/transcription/?piece=<id>` with related listings. `youtubeUrl` sets its recording in the screening room. Hover or focus a score sleeve to reveal its draggable record; choosing Listen on a card is the keyboard/touch alternative. Choosing a different record stops the previous iframe. Without a valid video, the player displays “Recording coming soon.” YouTube embedding can be disabled by its owner; verify recordings on the deployed site.
+Each score has a shareable URL `/transcriptions?piece=<id>` with related listings. `youtubeUrl` sets its recording in the screening room. Hover or focus a score sleeve to reveal its draggable record; choosing Listen on a card is the keyboard/touch alternative. Choosing a different record stops the previous iframe. Without a valid video, the player displays “Recording coming soon.” YouTube embedding can be disabled by its owner; verify recordings on the deployed site.
 
 
 Images uploaded through admin use the existing public `site-images` bucket and are limited to 3 MB per image in this editor. Uploading alone does not publish a change: click Save all changes. Uploaded files remain in storage after replacing/removing them. The editor supports URLs for videos and public preview files; it does not upload video files or protect paid downloads. Concurrent admin saves are checked against the last loaded version, so reload if you receive a conflict. The public catalog is only available when the configured database is reachable.

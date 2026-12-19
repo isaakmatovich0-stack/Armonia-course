@@ -3,7 +3,7 @@
   const allowed = () => window.top === window.self && navigator.doNotTrack !== '1' && window.doNotTrack !== '1' && navigator.globalPrivacyControl !== true;
   if (!allowed()) return;
   const path = window.location.pathname;
-  const section = path === '/' || path === '/index.html' ? 'home' : path.startsWith('/course/') || path === '/course' ? 'course' : path.startsWith('/store/') || path === '/store' ? 'store' : path.startsWith('/transcription/') || path === '/transcription' ? 'transcription' : 'other';
+  const section = path === '/' || path === '/index.html' ? 'home' : path.startsWith('/course/') || path === '/course' ? 'course' : path.startsWith('/store/') || path === '/store' ? 'store' : path.startsWith('/transcription/') || path === '/transcription' || path.startsWith('/transcriptions/') || path === '/transcriptions' ? 'transcription' : 'other';
   const whenVisible = action => {
     let sent = false;
     const send = () => { if (sent || document.visibilityState !== 'visible' || !allowed()) return; sent = true; document.removeEventListener('visibilitychange',send); action(); };

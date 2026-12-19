@@ -26,7 +26,7 @@ function browser({path='/',dnt=false,gpc=false,visible=true}={}) {
   vm.runInNewContext(source,{window,document,navigator:{doNotTrack:dnt?'1':'0',globalPrivacyControl:gpc},fetch:(...args)=>{calls.push(args);return Promise.resolve()}});
   return {calls,window,document,listeners};
 }
-let b=browser({path:'/transcription/'});assert.equal(b.calls.length,1);assert.equal(JSON.parse(b.calls[0][1].body).section,'transcription');b.listeners[0]();assert.equal(b.calls.length,1);
+let b=browser({path:'/transcriptions'});assert.equal(b.calls.length,1);assert.equal(JSON.parse(b.calls[0][1].body).section,'transcription');b.listeners[0]();assert.equal(b.calls.length,1);
 b=browser({visible:false,path:'/course/lesson.html'});assert.equal(b.calls.length,0);b.document.visibilityState='visible';b.listeners[0]();b.listeners[0]();assert.equal(b.calls.length,1);
 b.window.armoniaRecordLessonView('37b7ab58-18cd-40c5-a290-244b03ee9a6f','token');assert.equal(b.calls.length,2);assert.equal(b.calls[1][0],'/api/analytics-lesson');
 assert.equal(browser({dnt:true}).calls.length,0);assert.equal(browser({gpc:true}).calls.length,0);

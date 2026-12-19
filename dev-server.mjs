@@ -249,6 +249,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // Mirror the production suite URL while preserving links to existing assets.
+  if (pathname === '/transcription' || pathname === '/transcription/' || pathname === '/transcriptions/') {
+    res.statusCode = 308;
+    res.setHeader('Location', '/transcriptions' + url.search);
+    return res.end();
+  }
+  if (pathname === '/transcriptions') return serveStatic(req, res, '/transcription/index.html');
+
   // Root → whatever this project treats as home (the course flyer page).
   if (pathname === '/') return serveStatic(req, res, '/index.html');
   if (pathname === '/store') {

@@ -294,10 +294,13 @@ for (const page of PAGES) {
   for (const match of html.matchAll(/https?:\/\/[^\s"']*armoniaconnect\.com(\/[^"#?\s]*)/g)) internalRefs.add(match[1]);
 }
 
+const rewrites = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).rewrites || [];
 const danglingLinks = [];
 for (const url of internalRefs) {
   if (url.startsWith('/api/')) continue; // serverless routes, not files
+  const rewrite = rewrites.find((route) => route.source === url);
   const candidates = [url, `${url.replace(/\/$/, '')}/index.html`, `${url}.html`, `${url}/index.html`];
+  if (rewrite?.destination?.startsWith('/')) candidates.push(rewrite.destination);
   if (!candidates.some(exists)) danglingLinks.push(url);
 }
 if (danglingLinks.length) {
