@@ -22,7 +22,7 @@ const db = {
   }
 };
 let creates=0;const sessions=new Map();
-const stripe={checkout:{sessions:{async create(params, options){assert.equal(params.line_items[0].price_data.unit_amount,1500);assert.equal(params.metadata.source,'armonia-transcription');const key=options.idempotencyKey;if(!sessions.has(key)){creates++;sessions.set(key,{id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/example'});}return sessions.get(key);},async retrieve(){return {id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/example'};}}}};
+const stripe={checkout:{sessions:{async create(params, options){assert.equal(params.line_items[0].price_data.unit_amount,1500);assert.equal(params.metadata.source,'armonia-transcription');if(orders.get(params.metadata.order_id)?.asset_path==='manual')assert.match(params.line_items[0].price_data.product_data.description,/within 1–2 business days/);const key=options.idempotencyKey;if(!sessions.has(key)){creates++;sessions.set(key,{id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/example'});}return sessions.get(key);},async retrieve(){return {id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/example'};}}}};
 const id='e92336e2-66e2-4ba4-a753-3f33f36cb82a';
 const args={db,stripe,pieceId:'sample-vihuela',orderId:id,siteUrl:'https://example.test'};
 catalog.pieces[0].comingSoon=true;

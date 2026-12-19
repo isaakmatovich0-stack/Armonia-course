@@ -178,7 +178,7 @@
     const actions = el('div', 'dialog-actions');
     if (canPurchase(piece) && state.sales.has(piece.id)) {
       const buy = el('button', 'button button-dark', `BUY FOR ${priceFor(piece)} ↗`); buy.type = 'button'; buy.addEventListener('click', () => purchase(piece,buy)); actions.append(buy);
-      copy.append(actions, el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within one business day.'));
+      copy.append(actions, el('p','dialog-delivery-note','After successful payment, your transcription will be emailed to the address used at checkout within 1–2 business days.'));
     } else {
       const checkout = safeUrl(piece.checkoutUrl, {external:true});
       if (canPurchase(piece) && checkout) { const link = el('a', 'button button-dark', 'PURCHASE PIECE ↗'); link.href = checkout; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); copy.append(actions); }
@@ -230,8 +230,9 @@
       state.news = Array.isArray(data.news) ? data.news : []; state.featuredId = data.featuredId || ''; configureMedia(data.media);
       const hasExamples = state.pieces.some(isSample); $('.catalog-note > span:last-child').textContent = hasExamples ? 'EXAMPLE CONTENT — YOUR MUSIC COMING SOON' : 'EXPLORE THE ARRANGEMENTS';
       try { const salesResponse = await fetch('/api/transcription-sales',{cache:'no-store'}); if (salesResponse.ok) { const salesData = await salesResponse.json(); if (Array.isArray(salesData.products)) salesData.products.forEach(item => { if (typeof item.piece_id === 'string' && Number.isInteger(item.price_cents) && item.price_cents >= 50) state.sales.set(item.piece_id,item.price_cents); }); } } catch { /* browsing stays available when sales are unavailable */ }
-      const availableCount = state.pieces.filter(canPurchase).length;
-      $('#collection-availability').textContent = availableCount ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
+      const available = state.pieces.filter(canPurchase);
+      const nativeAvailable = available.some(piece => state.sales.has(piece.id));
+      $('#collection-availability').textContent = nativeAvailable ? 'Browse available arrangements. After successful payment, your purchase will be emailed to the address used at checkout within 1–2 business days.' : available.length ? 'Browse the arrangements, prices, and availability below.' : 'Browse the arrangements and prices. The scores are coming soon and cannot be purchased yet.';
       renderProducts(); renderHeroRecord(); updateSavedCount();
       const requestedId = new URL(location.href).searchParams.get('piece');
       if (requestedId !== null) {
@@ -264,7 +265,7 @@
   const checkoutStatus = new URL(location.href).searchParams.get('checkout');
   if (checkoutStatus === 'success' || checkoutStatus === 'cancelled') {
     const note = $('#purchase-status'); note.hidden = false;
-    note.textContent = checkoutStatus === 'success' ? 'Thank you. If your payment was successful, your transcription will be emailed to the address used at checkout within one business day. Please contact us if it does not arrive.' : 'Checkout was cancelled. No payment was made in this checkout.';
+    note.textContent = checkoutStatus === 'success' ? 'Thank you. If your payment was successful, your transcription will be emailed to the address used at checkout within 1–2 business days. Please contact us if it does not arrive.' : 'Checkout was cancelled. No payment was made in this checkout.';
     if (checkoutStatus === 'success') { try { const piece = new URL(location.href).searchParams.get('piece'); if (piece) sessionStorage.removeItem(`armonia-transcription-checkout/${piece}`); } catch {} }
     const clean = new URL(location.href); clean.searchParams.delete('checkout'); clean.searchParams.delete('piece'); history.replaceState(null,'',clean.pathname + clean.search + clean.hash);
   }
