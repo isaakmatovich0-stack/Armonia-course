@@ -46,6 +46,7 @@ assert.equal(tickerGroups[0].children.length, 8);
 assert.equal($$('.quote-collage span').length, 4, 'quote background has four photo panels');
 assert.equal($('#showcase'), null, 'separate showcase was removed');
 assert.match($('#hero-title').textContent, /TRANSCRIPTION/);
+assert.equal($('.hero-description').textContent, 'Purchase mariachi arrangements, Commission your next set, or Request a transcription.');
 assert.equal($('#hero-feature-label').hidden, false);
 assert.equal($('#hero-feature-title').textContent, 'Your first transcription');
 for (const selector of ['#hero-record-link','#hero-feature-label']) assert.match($(selector).href, /[?]piece=sample-vihuela/);
